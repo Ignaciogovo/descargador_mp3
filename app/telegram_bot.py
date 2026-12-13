@@ -18,10 +18,6 @@ TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN")
 TELEGRAM_MAX_FILE_SIZE = 50 * 1024 * 1024
 
 print(f"[TELEGRAM_BOT] Token encontrado: {'SI' if TOKEN else 'NO'}")
-if TOKEN:
-    print(f"[TELEGRAM_BOT] Token (primeros 5 chars): {TOKEN[:5]}...")
-else:
-    print("[TELEGRAM_BOT] DEBUG - Todas las vars de entorno:", dict(os.environ))
 
 URL_PATTERN = re.compile(
     r'https?://(?:www\.)?(?:youtube\.com/watch\?v=|youtu\.be/|youtube\.com/playlist\?list=)'
@@ -231,7 +227,7 @@ async def main():
     app.add_error_handler(error_handler)
     print("[TELEGRAM_BOT] Handlers añadidos")
 
-    print(f"[TELEGRAM_BOT] Iniciando polling (token: {TOKEN[:10]}...)")
+    print("[TELEGRAM_BOT] Iniciando polling...")
     
     async with app:
         print("[TELEGRAM_BOT] Ejecutando run_polling...")
