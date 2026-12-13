@@ -75,11 +75,10 @@ def download_mp3(url, formato='mp3'):
             'extractor_retries': 3,
             'fragment_retries': 3,
             'nocheckcertificate': True,
-            'extractor_args': {
-                'youtube': {
-                    'player_client': ['android'],
-                },
-            },
+            # No fijar 'player_client': el cliente android solo devuelve
+            # formatos SABR sin URL (solo storyboards) y yt-dlp falla con
+            # "Requested format is not available". Dejar que yt-dlp use
+            # sus clientes por defecto, que se actualizan con cada versión.
         }
 
         # Si el formato es MP3 (descargar solo audio)
