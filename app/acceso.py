@@ -131,11 +131,10 @@ def es_admin(user_id: Union[int, str]) -> bool:
     
     Returns:
         True si es el administrador, False en caso contrario.
-        Si CONTROL_ACCESO=N, siempre retorna True.
+        La administración exige siempre coincidir con TELEGRAM_ADMIN_ID,
+        aunque el control general de acceso esté desactivado: que el bot
+        sea abierto para descargar no debe abrir también /admin.
     """
-    if not es_control_acceso_activo():
-        return True
-    
     admin_id = os.environ.get('TELEGRAM_ADMIN_ID')
     if not admin_id:
         print("[ACCESO] ADVERTENCIA: TELEGRAM_ADMIN_ID no está configurado")
