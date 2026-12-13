@@ -2,6 +2,7 @@ from flask import Flask, request, render_template_string, send_file,render_templ
 import os
 import threading
 import time
+from urllib.parse import quote, urlparse
 from dotenv import load_dotenv
 from gestion_download import download_mp3,borrar_archivos
 from cola_descargas import cola_descargas
@@ -11,6 +12,42 @@ load_dotenv()
 app = Flask(__name__)
 
 estados_descarga = {}
+DIRECTORIO_DESCARGAS = os.path.realpath(
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), 'downloads')
+)
+FORMATOS_PERMITIDOS = ('mp3', 'mp4')
+HOSTS_YOUTUBE = ('youtube.com', 'youtu.be', 'youtube-nocookie.com')
+
+
+def es_url_youtube(url):
+    """True si la URL es http(s) y pertenece a un dominio de YouTube."""
+    try:
+        partes = urlparse(url)
+    except ValueError:
+        return False
+    if partes.scheme not in ('http', 'https') or not partes.hostname:
+        return False
+    host = partes.hostname.lower()
+    return any(host == h or host.endswith('.' + h) for h in HOSTS_YOUTUBE)
+
+
+def ruta_descarga_segura(archivo):
+    """Ruta real del archivo si está dentro de downloads y es un fichero.
+
+    Devuelve None para cualquier ruta externa, directorio o inexistente,
+    para no servir nunca archivos ajenos a las descargas (p. ej. el .env).
+    """
+    if not archivo:
+        return None
+    if not os.path.isabs(archivo):
+        archivo = os.path.join(os.path.dirname(os.path.abspath(__file__)), archivo)
+    ruta = os.path.realpath(archivo)
+    if os.path.commonpath([ruta, DIRECTORIO_DESCARGAS]) != DIRECTORIO_DESCARGAS:
+        return None
+    if not os.path.isfile(ruta):
+        return None
+    return ruta
+
 
 def estado_callback_web(estado, session_id, **kwargs):
     if session_id in estados_descarga:
@@ -50,7 +87,15 @@ def formulario():
         url = request.form.get('url')
         formato = request.form.get('formato')
 
-        if url:
+        if url and formato not in FORMATOS_PERMITIDOS:
+            mensaje = "Formato no válido: elige MP3 o MP4."
+            if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+                return jsonify({'error': mensaje}), 400
+        elif url and not es_url_youtube(url):
+            mensaje = "Solo se aceptan URLs de YouTube."
+            if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+                return jsonify({'error': mensaje}), 400
+        elif url:
             session_id = f"web_{request.remote_addr}_{int(time.time())}"
             estados_descarga[session_id] = {'estado': 'en_cola', 'posicion': 0, 'archivo': None}
             
@@ -95,14 +140,13 @@ def estado_descarga():
             data['estado'] = 'desconocido'
         
         if data['estado'] == 'completado' and data['archivo']:
-            data['archivo'] = f"/descargar?archivo={data['archivo']}"
+            data['archivo'] = f"/descargar?archivo={quote(data['archivo'], safe='')}"
         return jsonify(data)
     return jsonify({'estado': 'desconocido'})
 
 @app.route('/descargar')
 def descargar():
-    archivo = request.args.get('archivo')
-    if archivo and os.path.exists(archivo):
-        return send_file(archivo, as_attachment=True)
-    else:
-        return "Archivo no encontrado: "+str(archivo), 404
+    ruta = ruta_descarga_segura(request.args.get('archivo'))
+    if ruta is None:
+        return "Archivo no encontrado", 404
+    return send_file(ruta, as_attachment=True)
