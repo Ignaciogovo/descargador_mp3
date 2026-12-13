@@ -1,8 +1,6 @@
 import os
 import queue
 import threading
-import asyncio
-import time
 from dotenv import load_dotenv
 from gestion_download import download_mp3
 from cola_logs import log_agregar, log_procesar, log_completar, log_obtener_posicion, log_cola_vacia, log_avance_cola
@@ -31,7 +29,11 @@ class ColaDescargas:
         self.lock = threading.Lock()
         self.worker_activo = False
         self.worker_thread = None
-        self.contador_posicion = 0
+        # True mientras el worker está descargando una solicitud (ya fuera
+        # de la cola). La posición de una solicitud nueva es el número de
+        # solicitudes que tiene delante: las que esperan más la que se
+        # está procesando, si la hay.
+        self.procesando = False
         self.nombre_cola = nombre_cola
 
     def obtener_posicion(self, user_id):
@@ -50,92 +52,86 @@ class ColaDescargas:
             return -1
 
     def agregar(self, user_id, url, formato, callback=None, estado_callback=None):
+        solicitud = SolicitudDescarga(user_id, url, formato, callback)
+        solicitud.estado_callback = estado_callback
+
         with self.lock:
-            solicitudes_activas = self.cola.qsize()
-            
+            solicitudes_activas = self.cola.qsize() + (1 if self.procesando else 0)
+
             if solicitudes_activas >= MAX_COLA:
                 log_agregar(user_id, url, formato, -1, self.nombre_cola)
                 return False, "La cola está llena. Intenta más tarde."
-            
-            self.contador_posicion += 1
-            posicion = self.contador_posicion - 1
-        
-        solicitud = SolicitudDescarga(user_id, url, formato, callback)
-        solicitud.posicion = posicion
-        solicitud.estado_callback = estado_callback
-        
-        with self.lock:
+
+            # Posición = solicitudes por delante (en espera + en proceso).
+            posicion = solicitudes_activas
+            solicitud.posicion = posicion
             self.solicitudes[user_id] = solicitud
-        
-        self.cola.put(solicitud)
-        
+            self.cola.put(solicitud)
+
+            # Arrancar el worker dentro del lock: si se hiciera fuera, una
+            # solicitud podría quedarse en cola sin worker que la procese.
+            if not self.worker_activo:
+                self.worker_activo = True
+                self.worker_thread = threading.Thread(target=self._worker, daemon=True)
+                self.worker_thread.start()
+
         log_agregar(user_id, url, formato, posicion, self.nombre_cola)
-        
-        if not self.worker_activo:
-            self.worker_activo = True
-            self.worker_thread = threading.Thread(target=self._worker, daemon=True)
-            self.worker_thread.start()
-        
+
         return True, posicion
 
     def _worker(self):
         while True:
-            solicitud_a_procesar = None
-            
             with self.lock:
-                items = list(self.cola.queue)
-                for sol in items:
-                    if sol.posicion == 0:
-                        solicitud_a_procesar = sol
-                        break
-            
-            if solicitud_a_procesar is None:
-                with self.lock:
-                    if self.cola.empty():
-                        self.worker_activo = False
-                        self.contador_posicion = 0
-                        log_cola_vacia(self.nombre_cola)
-                        break
-                    if self.cola.qsize() > 0:
-                        first_sol = list(self.cola.queue)[0]
-                        first_sol.posicion = 0
-                        log_avance_cola(first_sol.user_id, first_sol.posicion, 0, self.nombre_cola)
-                time.sleep(0.5)
-                continue
-            
-            for _ in range(self.cola.qsize()):
-                self.cola.get()
-            
-            for sol in list(self.cola.queue):
-                posicion_anterior = sol.posicion
-                sol.posicion -= 1
-                log_avance_cola(sol.user_id, posicion_anterior, sol.posicion, self.nombre_cola)
+                if self.cola.empty():
+                    self.worker_activo = False
+                    self.procesando = False
+                    log_cola_vacia(self.nombre_cola)
+                    return
+                # Solo se saca de la cola la solicitud que se va a procesar.
+                # Antes se vaciaba la cola entera en este punto y las
+                # solicitudes en espera se perdían: nunca se descargaban y
+                # quedaban "en cola" para siempre en la web y en Telegram.
+                solicitud = self.cola.get()
+                solicitud.posicion = 0
+                self.procesando = True
+
+            log_procesar(solicitud.user_id, solicitud.url, self.nombre_cola)
+
+            try:
+                archivo = download_mp3(solicitud.url, solicitud.formato)
+            except Exception as e:
+                archivo = f"Error: {str(e)}"
+
+            log_completar(solicitud.user_id, archivo, self.nombre_cola)
+
+            # Resultado disponible para esperar_resultado() y limpieza del
+            # registro: sin esto, self.solicitudes crecía sin límite.
+            solicitud.resultado = archivo
+            solicitud.evento_listo.set()
+
+            if solicitud.estado_callback:
+                try:
+                    solicitud.estado_callback("completado", archivo=archivo)
+                except Exception as e:
+                    print(f"[{self.nombre_cola}] Error en estado_callback completado: {e}")
+
+            # Al terminar, las que esperan avanzan una posición.
+            with self.lock:
+                self.procesando = False
+                if self.solicitudes.get(solicitud.user_id) is solicitud:
+                    del self.solicitudes[solicitud.user_id]
+                en_espera = list(self.cola.queue)
+                for sol in en_espera:
+                    posicion_anterior = sol.posicion
+                    sol.posicion = max(0, posicion_anterior - 1)
+                    log_avance_cola(sol.user_id, posicion_anterior, sol.posicion, self.nombre_cola)
+
+            for sol in en_espera:
                 if sol.estado_callback:
                     try:
                         sol.estado_callback("avance_cola", posicion=sol.posicion)
                     except Exception as e:
                         print(f"[{self.nombre_cola}] Error en estado_callback avance_cola: {e}")
-            
-            user_id = solicitud_a_procesar.user_id
-            url = solicitud_a_procesar.url
-            formato = solicitud_a_procesar.formato
-            callback = solicitud_a_procesar.callback
-            estado_callback = getattr(solicitud_a_procesar, 'estado_callback', None)
-            
-            log_procesar(user_id, url, self.nombre_cola)
-
-            try:
-                archivo = download_mp3(url, formato)
-            except Exception as e:
-                archivo = f"Error: {str(e)}"
-            
-            log_completar(user_id, archivo, self.nombre_cola)
-
-            if estado_callback:
-                try:
-                    estado_callback("completado", archivo=archivo)
-                except Exception as e:
-                    print(f"[{self.nombre_cola}] Error en estado_callback completado: {e}")
 
     def esperar_resultado(self, user_id, timeout=600):
         with self.lock:
