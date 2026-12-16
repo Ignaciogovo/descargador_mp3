@@ -1,7 +1,7 @@
 from flask import Flask, request, render_template_string, send_file,render_template, jsonify
 import os
 import threading
-import time
+import uuid
 from urllib.parse import quote, urlparse
 from dotenv import load_dotenv
 from gestion_download import download_mp3,borrar_archivos
@@ -91,12 +91,14 @@ def formulario():
             mensaje = "Formato no válido: elige MP3 o MP4."
             if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
                 return jsonify({'error': mensaje}), 400
+            return mensaje, 400
         elif url and not es_url_youtube(url):
             mensaje = "Solo se aceptan URLs de YouTube."
             if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
                 return jsonify({'error': mensaje}), 400
+            return mensaje, 400
         elif url:
-            session_id = f"web_{request.remote_addr}_{int(time.time())}"
+            session_id = f"web_{uuid.uuid4().hex}"
             estados_descarga[session_id] = {'estado': 'en_cola', 'posicion': 0, 'archivo': None}
             
             def callback_estado(estado, **kwargs):
