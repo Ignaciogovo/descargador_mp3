@@ -5,7 +5,6 @@ app/.pytest_cache
 app/logs
 venv/
 .pytest_cache/
-tests/
 __pycache__
 
 usuarios_autorizados.txt
