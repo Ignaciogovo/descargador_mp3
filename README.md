@@ -112,7 +112,7 @@ El administrador puede gestionar usuarios autorizados con los siguientes comando
 | `TELEGRAM_BOT_TOKEN` | Token del bot de Telegram | (requerido) |
 | `TELEGRAM_ADMIN_ID` | ID del administrador de Telegram | (requerido) |
 | `MODO` | Modo de ejecución: `web`, `telegram` o `ambos` | `ambos` |
-| `MAX_COLA_DESCARGAS` | Máximo de descargas simultáneas | `50` |
+| `MAX_COLA_DESCARGAS` | Máximo de solicitudes activas (en espera + en proceso) | `50` |
 
 ### Modo de ejecución
 
