@@ -39,54 +39,67 @@ except ImportError:
     _m.apply = lambda: None
     sys.modules["nest_asyncio"] = _m
 try:
-    import telegram  # noqa: F401
+    import telegram
 except ImportError:
-    _tg = types.ModuleType("telegram")
+    telegram = types.ModuleType("telegram")
+    sys.modules["telegram"] = telegram
 
+if not hasattr(telegram, "Update"):
     class Update:
         pass
 
+    telegram.Update = Update
+if not hasattr(telegram, "InlineKeyboardButton"):
     class InlineKeyboardButton:
         def __init__(self, *args, **kwargs):
             pass
 
+    telegram.InlineKeyboardButton = InlineKeyboardButton
+if not hasattr(telegram, "InlineKeyboardMarkup"):
     class InlineKeyboardMarkup:
         def __init__(self, *args, **kwargs):
             pass
 
-    _tg.Update = Update
-    _tg.InlineKeyboardButton = InlineKeyboardButton
-    _tg.InlineKeyboardMarkup = InlineKeyboardMarkup
-    _ext = types.ModuleType("telegram.ext")
+    telegram.InlineKeyboardMarkup = InlineKeyboardMarkup
 
+try:
+    import telegram.ext as _ext
+except ImportError:
+    _ext = types.ModuleType("telegram.ext")
+    sys.modules["telegram.ext"] = _ext
+    telegram.ext = _ext
+
+if not hasattr(_ext, "Application"):
     class Application:
         pass
 
+    _ext.Application = Application
+if not hasattr(_ext, "CommandHandler"):
     class CommandHandler:
         pass
 
+    _ext.CommandHandler = CommandHandler
+if not hasattr(_ext, "MessageHandler"):
     class MessageHandler:
         pass
 
+    _ext.MessageHandler = MessageHandler
+if not hasattr(_ext, "CallbackQueryHandler"):
     class CallbackQueryHandler:
         pass
 
+    _ext.CallbackQueryHandler = CallbackQueryHandler
+if not hasattr(_ext, "ContextTypes"):
     class ContextTypes:
         DEFAULT_TYPE = object
 
+    _ext.ContextTypes = ContextTypes
+if not hasattr(_ext, "filters"):
     class _Filters:
         TEXT = object()
         COMMAND = object()
 
-    _ext.Application = Application
-    _ext.CommandHandler = CommandHandler
-    _ext.MessageHandler = MessageHandler
-    _ext.CallbackQueryHandler = CallbackQueryHandler
-    _ext.ContextTypes = ContextTypes
     _ext.filters = _Filters()
-    _tg.ext = _ext
-    sys.modules["telegram"] = _tg
-    sys.modules["telegram.ext"] = _ext
 
 import telegram_bot  # noqa: E402
 

@@ -1,6 +1,5 @@
 import os
 import asyncio
-from typing import Optional
 import nest_asyncio
 nest_asyncio.apply()
 
@@ -8,7 +7,7 @@ from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import Application, CommandHandler, MessageHandler, CallbackQueryHandler, ContextTypes, filters
 from gestion_download import download_mp3, borrar_archivos
 from cola_descargas import cola_descargas
-from acceso import requiere_autorizacion, es_usuario_autorizado, registrar_intento_bloqueado, es_admin, buscar_nombre_por_id
+from acceso import requiere_autorizacion
 from admin import admin_command
 from dotenv import load_dotenv
 from urls import es_url_youtube, extraer_video_id, es_video_id_valido
@@ -20,12 +19,6 @@ TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN")
 TELEGRAM_MAX_FILE_SIZE = 50 * 1024 * 1024
 
 print(f"[TELEGRAM_BOT] Token encontrado: {'SI' if TOKEN else 'NO'}")
-
-def normalizar_url(url: str) -> str:
-    video_id = extraer_video_id(url)
-    if video_id:
-        return f"https://youtu.be/{video_id}"
-    return url
 
 _bot_loop = None
 
@@ -46,20 +39,8 @@ def crear_callback_telegram(user_id, chat_id, context, formato=None, loop=None):
 
         async def enviar_mensaje_async():
             try:
-                if estado == "en_cola":
-                    mensaje = (
-                        f"⏳ Tu descarga está en cola.\n"
-                        f"📍 Posición: {posicion + 1}\n"
-                        f"Te notificaré cuando cambie la posición y cuando termine."
-                    )
-                    await context.bot.send_message(chat_id=chat_id, text=mensaje)
-
-                elif estado == "avance_cola":
+                if estado == "avance_cola":
                     mensaje = f"📍 Tu descarga ha avanzado. Nueva posición: {posicion + 1}"
-                    await context.bot.send_message(chat_id=chat_id, text=mensaje)
-
-                elif estado == "descargando":
-                    mensaje = "🔄 Tu descarga está siendo procesada..."
                     await context.bot.send_message(chat_id=chat_id, text=mensaje)
 
                 elif estado == "completado":
@@ -179,25 +160,12 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
 
 
+@requiere_autorizacion
 async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    from acceso import es_usuario_autorizado, registrar_intento_bloqueado, registrar_acceso_permitido
-    
     query = update.callback_query
     await query.answer()
 
     user_id = update.effective_user.id
-    
-    if not es_usuario_autorizado(user_id):
-        registrar_intento_bloqueado(user_id, query.data)
-        await query.message.reply_text(
-            "⛔ No tienes permiso para usar este bot.\n"
-            "Contacta con el administrador si crees que esto es un error."
-        )
-        return
-    
-    registrar_acceso_permitido(user_id, query.data)
-    
-    user_id_str = str(query.from_user.id)
     data = query.data
     chat_id = query.message.chat_id
 
