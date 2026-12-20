@@ -1,12 +1,16 @@
 # Rondas de ejecución — mejoras del proyecto
 
-Plan derivado de `doc/pendientes.md`, contrastado con el código actual.
+Plan derivado de `doc/historial/pendientes.md`, contrastado con el código actual.
 Cada ronda es pequeña, independiente en lo posible y tiene su propia
 validación. No se modifica código ni se crean ramas sin autorización.
 
-Las rondas 1–5 están hechas. La auditoría de `doc/pendientes.md` queda
+Las rondas 1–5 están hechas. La auditoría de `doc/historial/pendientes.md` queda
 cerrada; el build Docker quedó pendiente de validar en un entorno con acceso
 a los repositorios apt (en el sandbox de ejecución dieron 403).
+
+Las rondas **6–14** están hechas (77 tests OK): salen de los nuevos
+pendientes 16–30 añadidos en `doc/historial/pendientes.md` tras la auditoría de
+reorganización y limpieza.
 
 ## Decisiones por defecto
 
@@ -495,7 +499,7 @@ duplicados y documentación coherente con el proyecto real.
    `doc/configuracion.md`, `doc/flujo-de-datos.md`, `doc/interfaz-web.md`,
    `doc/telegram-bot.md` con los cambios de las rondas anteriores
    (validación URL, cola, callback, estados, FFmpeg, Compose).
-5. Opcional: marcar en `doc/pendientes.md` el estado “resuelto” por ronda o
+5. Opcional: marcar en `doc/historial/pendientes.md` el estado “resuelto” por ronda o
    dejar una nota de cierre.
 
 **Validación:**
@@ -573,3 +577,69 @@ para `apt`.
 - `restart: unless-stopped` y healthcheck de Docker.
 - Pruebas reales de descarga con YouTube o envío con Telegram (requieren
   credenciales y red; quedan como validación manual).
+
+---
+
+# Rondas 6–14 — Reorganización y limpieza (HECHAS)
+
+Salen de los puntos 16–30 de `doc/historial/pendientes.md`. Son pequeñas e independientes
+en lo posible y no se implementan sin autorización.
+
+## Ronda 6 — Seguridad de datos y contenedor (#16, #18, #19) — HECHA
+**Objetivo:** no copiar datos locales a la imagen, no borrar descargas activas y no publicar la web en todas las interfaces.
+**Cambios:** crear `app/.dockerignore` (`.env`, `downloads/`, `logs/`, `__pycache__/`, `*.pyc`, `.pytest_cache/`, `config/usuarios_autorizados.txt`); en `borrar_archivos()` ignorar `.part`/temporales y borrar solo medios finales de más de 2 h; publicar `127.0.0.1:5000:5000` y documentar proxy con auth para remoto.
+**Tests/validación:** `tests/test_gestion_download.py` (`.part` viejo no se borra, final viejo sí); `tests/test_docker_config.py` (`.dockerignore`, puerto localhost); `unittest discover`; `docker compose config` y smoke de build sin secretos.
+**Hecho:** la imagen no incluye datos locales, la limpieza respeta descargas activas y la web solo escucha en localhost.
+
+## Ronda 7 — Acceso y cola robustos (#17, #20) — HECHA
+**Objetivo:** que la lista de autorizados no se corrompa y que dos peticiones del mismo usuario no se pisen.
+**Cambios:** en `acceso.py`, `split("|", 1)`, rechazar `|` en nombres y reescribir con temporal + `os.replace()` conservando comentarios; en `cola_descargas.py`, id único por solicitud para `solicitudes`/limpieza manteniendo `user_id` en logs y `obtener_posicion()` web; decidir si se permiten o rechazan dos solicitudes activas del mismo usuario.
+**Tests/validación:** `tests/test_acceso.py` (nombre con `|`, conservar comentarios, fallo de escritura no vacía el original); `tests/test_cola_descargas.py` (mismo `user_id` con dos solicitudes y posiciones correctas); `unittest discover`.
+**Hecho:** el archivo de usuarios sobrevive a fallos y dos descargas del mismo usuario no comparten estado interno.
+
+## Ronda 8 — API web clara y sin rutas internas (#21, #30) — HECHA
+**Objetivo:** respuestas coherentes en AJAX/formulario y no exponer rutas absolutas.
+**Cambios:** cola llena devuelve HTTP 400 también en AJAX; el POST no-AJAX muestra el error en `index.html` o devuelve texto claro (no calcular `mensaje` y descartarlo); `/estado_descarga` devuelve `downloads/...` o solo el nombre, no `/app/downloads/...`.
+**Tests/validación:** `tests/test_app.py` (cola llena AJAX 400, no-AJAX con mensaje, estado completado sin `%2Fapp%2F`, descarga con ruta relativa); `unittest discover`.
+**Hecho:** los errores de cola tienen status y mensaje correctos y la API no filtra rutas del sistema.
+
+## Ronda 9 — Build Docker reproducible y rápido (#22) — HECHA
+**Objetivo:** separar dependencias del código y fijar versiones.
+**Cambios:** crear `app/requirements.txt` con versiones fijadas (yt-dlp con actualización explícita); en `Dockerfile` copiar solo `requirements.txt` antes de `pip install` y después `COPY . /app`; documentar cómo actualizar.
+**Tests/validación:** cambiar un `.py` y comprobar que la capa de `pip` se reutiliza; `docker compose build`; `unittest discover`; verificar que no quedan instalaciones sueltas en el Dockerfile.
+**Hecho:** el build instala dependencias antes del código y las versiones están en un solo archivo.
+
+## Ronda 10 — Logging único y reintento 403 robusto (#23, #24) — HECHA
+**Objetivo:** eliminar el logger duplicado y no depender solo del texto exacto del 403.
+**Cambios:** un solo helper de logger con rotación/fallback para `acceso.py` y `cola_logs.py`, evitando que dos procesos roten el mismo archivo (archivos separados o escritura sin rotación concurrente); constante de clientes de reintento y detección de 403 por estado HTTP de la excepción, con el texto como fallback.
+**Tests/validación:** `tests/test_logging.py` o casos en `test_acceso.py` (logger único, `LOG_DIR`, fallback `/tmp`); `tests/test_gestion_download.py` (403 con texto distinto reintenta, error no 403 no); `unittest discover`.
+**Hecho:** una sola configuración de logs sin rotación concurrente insegura y reintento que reconoce 403 por estado.
+
+## Ronda 11 — Código muerto y responsabilidades (#26, #27) — HECHA
+**Objetivo:** quitar ruido y separar funciones de módulos mezclados sin añadir capas.
+**Cambios:** borrar `SolicitudDescarga.callback`/parámetro `callback` sin uso, imports `datetime`/`timedelta`, `user_id` sin usar en `handle_message` y bloque `__main__` hardcodeado; separar limpieza/renombrado de `gestion_download.py` (p. ej. `app/archivos.py`), mantener handlers Telegram separados del sender de callbacks y usar el logger único de R10.
+**Tests/validación:** actualizar imports/parches en `test_gestion_download.py` y `test_cola_descargas.py`; `unittest discover`; grep sin restos de `callback` muerto.
+**Hecho:** suite en verde sin APIs muertas ni imports sin usar.
+
+## Ronda 12 — Interfaz web local y en español (#28) — HECHA
+**Objetivo:** que la web funcione sin CDNs externos.
+**Cambios:** quitar o hacer locales Google Fonts, unpkg y GIF externo (usar `app/static/` si se conservan); cambiar `lang="en"` a `lang="es"`.
+**Tests/validación:** `tests/test_app.py` (`GET /` sin `fonts.googleapis.com`, `unpkg.com`, `i.gifer.com`; contiene `lang="es"`); revisión visual sin red externa.
+**Hecho:** la página carga estilos/estado sin peticiones a terceros.
+
+## Ronda 13 — Tests sin duplicados y cobertura de validación (#29) — HECHA
+**Objetivo:** reducir duplicación y cubrir rechazos de Telegram.
+**Cambios:** centralizar stubs de `telegram`, `yt_dlp`, `dotenv` y helpers en un módulo de tests; añadir tests de `handle_callback` (`data` sin `|`, formato inválido, `video_id` inválido), `handle_message` con URL no YouTube rechazada y con URL válida mostrando botones.
+**Validación:** `python -m unittest tests.test_telegram_callback tests.test_admin tests.test_acceso -v`; `python -m unittest discover -s tests -v`.
+**Hecho:** stubs sin repetición innecesaria y ramas de rechazo cubiertas.
+
+## Ronda 14 — Documentación para usuarios nuevos (#25) — HECHA
+**Objetivo:** un punto de entrada claro y separar el historial interno.
+**Cambios:** README como quickstart único (requisitos, `.env`, compose, uso web/Telegram, enlaces a configuración/arquitectura/desarrollo); quitar tablas duplicadas con `doc/configuracion.md`; mover o borrar `doc/rondas.md` y `doc/historial/pendientes.md` de las guías de usuario; actualizar `doc/INDICE.md`.
+**Validación:** revisar enlaces relativos y ausencia de tablas/referencias duplicadas; `python -m unittest discover -s tests -v` sigue en verde sin cambios de código.
+**Hecho:** un usuario nuevo entiende instalación y uso con README y como máximo 3 guías; el historial interno no está mezclado.
+
+## Orden recomendado
+`R6 → R7 → R8 → R9 → R10 → R11 → R12 → R13 → R14`
+
+R6–R8 cubren seguridad, datos y API; R9–R11 deuda técnica; R12–R14 experiencia de usuario y documentación.

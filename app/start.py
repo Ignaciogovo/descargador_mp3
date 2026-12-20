@@ -9,11 +9,12 @@ import time
 from rutas import BASE_DIR
 from dotenv import load_dotenv
 load_dotenv(BASE_DIR / '.env')
+load_dotenv(BASE_DIR.parent / '.env')
 
 MODO = os.environ.get('MODO', 'ambos').lower()
 
 def limpieza_periodica():
-    from gestion_download import borrar_archivos
+    from archivos import borrar_archivos
     while True:
         time.sleep(600)
         print("[LIMPIEZA] Borrando archivos antiguos...")

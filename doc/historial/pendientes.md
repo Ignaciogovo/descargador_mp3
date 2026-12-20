@@ -1,7 +1,7 @@
 # Pendientes — Auditoría del proyecto
 
 Estado: auditoría histórica. Los puntos 1–15 quedaron resueltos en las rondas
-1–5 de `doc/rondas.md` (el texto original se conserva como referencia).
+1–5 de `doc/historial/rondas.md` (el texto original se conserva como referencia).
 
 **Estado actual (rondas 1–5):** 61 tests OK; sin `/app` literales en el código;
 `start.sh` y `app/tests/` eliminados; build Docker y pruebas reales de
@@ -157,3 +157,138 @@ YouTube/Telegram quedan como validación manual pendiente.
 **Lean:** ~-120 líneas, -1 dependencia (`imageio[ffmpeg]`), -1 `.env.example` duplicado, -1 script (`start.sh`).
 
 **No comprobado (auditoría inicial):** no se ejecutó `docker-compose build/up` ni descargas reales de YouTube/Telegram; `python -m unittest discover -s tests` pasa 7 tests y falla solo `test_app.py` porque este entorno no tiene Flask instalado; `app/tests/test_admin_full.py` no se ejecutó (ruta fija a `/workspace` y fuera de Git); se leyeron README, `doc/configuracion.md`, `arquitectura.md` y `componentes-codigo.md` parcialmente, no el resto de `doc/`.
+
+---
+
+## Nuevos pendientes — auditoría posterior (reorganización y limpieza)
+
+Contexto: auditoría estática completa del repo actual (61 tests OK en el
+entorno de validación). Carga asumida: un contenedor Docker doméstico, pocos
+usuarios de confianza, procesos Flask y Telegram separados, un worker por
+proceso y descargas secuenciales.
+
+### Must fix
+
+#### 16. `.dockerignore` ausente: la imagen incluye secretos y datos locales
+`app/Dockerfile:10`
+
+- **Qué es:** `COPY . /app` copia todo el contexto de construcción; Docker no lee `.gitignore`.
+- **Problema:** `app/config/usuarios_autorizados.txt` (IDs reales de Telegram), `app/downloads/*.mp3`, `app/logs/*` y `app/.env` pueden acabar en capas de la imagen y filtrarse al compartir/publicar la imagen.
+- **Fix:** crear `app/.dockerignore` con `.env`, `downloads/`, `logs/`, `__pycache__/`, `*.pyc`, `.pytest_cache/` y `config/usuarios_autorizados.txt` (mantener los `.example`).
+- **Si no se hace:** datos personales y descargas locales viajan dentro de cada imagen.
+
+#### 17. Archivo de usuarios no atómico y nombres con `|` corruptos
+`app/acceso.py:114-120, 311, 335-365`
+
+- **Qué es:** el parser separa por `|`, la limpieza de nombres no rechaza `|` y `eliminar_usuario()` reescribe con `open(..., "w")`.
+- **Problema:** `/admin add 123456789 A|B` guarda `123456789|A|B`, se lee como `A` y al eliminar se reescribe `123456789|A` perdiendo `B`; un fallo durante la reescritura puede truncar el archivo y bloquear a todos.
+- **Fix:** usar `split("|", 1)`, validar/rechazar `|` en nombres y reescribir con archivo temporal + `os.replace()` preservando comentarios y líneas no afectadas.
+- **Si no se hace:** una acción de admin o un corte puede corromper la lista de acceso.
+
+#### 18. La limpieza puede borrar una descarga activa
+`app/gestion_download.py:13-32`
+
+- **Qué es:** `borrar_archivos()` elimina cualquier archivo con `getctime()` mayor de 2 horas.
+- **Problema:** una descarga lenta de más de 2 horas deja un `.part` antiguo que la limpieza borra mientras yt-dlp escribe; además `ctime` cambia con metadatos.
+- **Fix:** ignorar `.part` y temporales, borrar solo extensiones finales de medios y usar una lista compartida de archivos activos si hace falta.
+- **Si no se hace:** descargas largas pueden fallar o perder datos.
+
+#### 19. Web publicada en todas las interfaces sin autenticación
+`app/docker-compose.yml:5-6`, `app/app.py:76-153`
+
+- **Qué es:** Compose publica `5000:5000` en todas las interfaces; `/` acepta cualquier URL de YouTube y encola descargas; el control de acceso solo existe en Telegram.
+- **Problema:** en un VPS con el puerto abierto, cualquier visitante o bot llena la cola de 50 elementos por proceso y el disco con archivos de 2 horas de retención.
+- **Fix:** publicar por defecto en `127.0.0.1:5000:5000` y documentar proxy inverso con auth para acceso remoto; opcionalmente token web.
+- **Si no se hace:** servidores expuestos quedan vulnerables a abuso de disco/CPU.
+
+### Should fix
+
+#### 20. Dos peticiones del mismo usuario Telegram se pisan en la cola
+`app/cola_descargas.py:38-67, 115-116`
+
+- **Qué es:** `self.solicitudes` está indexado solo por `user_id`; `obtener_posicion()` revisa primero la cola y luego el diccionario.
+- **Problema:** si un usuario envía dos URLs antes de terminar la primera, la segunda sobrescribe `solicitudes[user_id]`; ambas siguen en cola y la posición/limpieza quedan inconsistentes.
+- **Fix:** usar un id interno único por solicitud (`user_id:uuid`) como clave de diccionario/cola, manteniendo `user_id` solo para notificaciones; o rechazar una segunda solicitud activa del mismo usuario.
+- **Si no se hace:** el estado de la cola para usuarios activos es confuso y la limpieza frágil.
+
+#### 21. Errores no-AJAX perdidos y códigos HTTP inconsistentes
+`app/app.py:78, 109-124`
+
+- **Qué es:** `formulario()` construye `mensaje` para POST normales pero siempre renderiza `index.html` sin usarlo; cola llena en AJAX devuelve HTTP 200.
+- **Problema:** un POST normal con cola llena devuelve una página 200 vacía sin error; un formato inválido devuelve texto 400; los clientes AJAX no distinguen por status.
+- **Fix:** devolver 400 también para cola llena y mostrar el mensaje en la plantilla o eliminar las ramas no-AJAX y responder texto claro.
+- **Si no se hace:** usuarios sin JavaScript no ven el fallo y los clientes necesitan parsear el cuerpo.
+
+#### 22. Build Docker lento y dependencias no reproducibles
+`app/Dockerfile:10-12`
+
+- **Qué es:** `COPY . /app` va antes de `pip install` y las dependencias (incluido `yt-dlp`) no están fijadas.
+- **Problema:** cada cambio de código invalida la capa e reinstala todo; una nueva release de `yt-dlp` puede cambiar el comportamiento sin cambio en el repo.
+- **Fix:** crear `app/requirements.txt` con versiones fijadas (o versión explícita de `yt-dlp` con proceso de actualización), copiarlo antes del código y después `COPY . /app`.
+- **Si no se hace:** builds lentos, no reproducibles y roturas por actualización externa.
+
+#### 23. Logger duplicado y rotación concurrente del mismo archivo
+`app/acceso.py:33-75`, `app/cola_logs.py:8-58`
+
+- **Qué es:** dos implementaciones del logger con rotación y fallback a `/tmp`; Flask y Telegram escriben `cola_descargas.log` desde procesos distintos.
+- **Problema:** a medianoche ambos procesos pueden rotar el mismo archivo y perderse o mezclarse líneas; los cambios en un logger no se reflejan en el otro.
+- **Fix:** un único helper de configuración de logging; usar archivos separados por proceso o una rotación segura entre procesos.
+- **Si no se hace:** logs poco fiables y código duplicado que divergirá.
+
+#### 24. Reintento 403 frágil ante cambios de yt-dlp
+`app/gestion_download.py:54-55, 130-133`
+
+- **Qué es:** solo reintenta si el texto contiene exactamente `"HTTP Error 403"` y usa clientes fijos `visionos`/`tv_samsung`.
+- **Problema:** si yt-dlp cambia el mensaje o envuelve el error, no hay reintento; si YouTube cambia los clientes, el fallback deja de funcionar. Los tests simulan solo ese texto exacto.
+- **Fix:** inspeccionar el estado HTTP de la excepción cuando exista (manteniendo el texto como fallback), centralizar los clientes en una constante y probar un error envuelto.
+- **Si no se hace:** el fallo conocido vuelve tras una actualización de dependencia.
+
+#### 25. Documentación solapada e historial interno mezclado con guías
+`README.md:15-157`, `doc/INDICE.md:5-13`, `doc/rondas.md:1-575`, `doc/pendientes.md:1-159`
+
+- **Qué es:** 12 archivos Markdown (~3.460 líneas) repiten instalación, configuración, arquitectura y flujos; `rondas.md` y `pendientes.md` son historial interno.
+- **Problema:** un usuario nuevo ve la misma tabla de variables en README y `doc/configuracion.md`, y `doc/historial/rondas.md` tiene 575 líneas de trabajo ya terminado; el historial antiguo aún habla de 7 tests/Flask ausente.
+- **Fix:** dejar README como quickstart único; conservar pocas guías (configuración, arquitectura, desarrollo/tests); mover o borrar `doc/historial/rondas.md`, `doc/pendientes.md` y las tablas duplicadas.
+- **Si no se hace:** los nuevos colaboradores deben leer historial interno y documentación duplicada.
+
+#### 26. Módulos con responsabilidades mezcladas
+`app/acceso.py:1-410`, `app/gestion_download.py:13-138`, `app/telegram_bot.py:26-199`
+
+- **Qué es:** `acceso.py` mezcla almacenamiento de usuarios, decorador y logging; `gestion_download.py` mezcla descarga, limpieza y renombrado; `telegram_bot.py` mezcla handlers y envío de callbacks.
+- **Problema:** cambiar una regla de limpieza obliga a leer autenticación; el sender de Telegram y los comandos comparten archivo; ya hay logger duplicado y tests que parchean muchos globals.
+- **Fix:** reorganizar por responsabilidades ya existentes sin añadir capas: utilidades de archivo/limpieza, un helper de logging y separar handlers de Telegram del sender de callbacks.
+- **Si no se hace:** el código sigue siendo difícil de entender y los cambios cruzan módulos no relacionados.
+
+### Nice to have
+
+#### 27. Código muerto, imports y bloque manual
+`app/cola_descargas.py:15-19, 53-54`, `app/acceso.py:8`, `app/telegram_bot.py:137`, `app/gestion_download.py:145-148`
+
+- **Qué es:** `SolicitudDescarga.callback` y el parámetro `callback=` de `agregar()` no se leen en ningún sitio; `datetime`/`timedelta` no se usan; `handle_message()` asigna `user_id` sin usarlo; el `__main__` de `gestion_download.py` tiene una URL fija.
+- **Problema:** `grep` confirma que son APIs muertas; parecen soportar callbacks que en realidad se ignoran.
+- **Fix:** borrar campo/parámetro, imports y variables sin uso, y el bloque manual con URL hardcodeada.
+- **Si no se hace:** ruido y riesgo de que alguien use un callback inexistente.
+
+#### 28. Recursos de terceros en la interfaz web
+`app/templates/index.html:7-8, 197`
+
+- **Qué es:** la página carga Google Fonts, NES.css desde unpkg y un GIF de gifer; además declara `lang="en"` con UI en español.
+- **Problema:** sin internet se pierden estilos/imagen y cada visita expone metadatos a terceros.
+- **Fix:** servir CSS/recursos locales (o quitar GIF/fuente) y cambiar a `lang="es"`.
+- **Si no se hace:** la interfaz depende de CDNs externos y falla offline.
+
+#### 29. Tests con stubs duplicados y rama de callback sin cubrir
+`tests/test_admin.py:1-40`, `tests/test_acceso.py:1-40`, `tests/test_telegram_callback.py:1-100`, `app/telegram_bot.py:172-179`
+
+- **Qué es:** varios archivos repiten setup de stubs; los tests de callback cubren el camino feliz pero no datos inválidos.
+- **Problema:** un callback Telegram con `data="mp3|bad"` o sin `|` no tiene test de rechazo; un refactor podría aceptar ids inválidos o romper sin test.
+- **Fix:** centralizar stubs en un helper de tests y añadir un test para formato/id inválido y otro para rechazo de URL no YouTube en `handle_message()`.
+- **Si no se hace:** tests ruidosos y regresiones de validación sin detectar.
+
+#### 30. `/estado_descarga` expone ruta absoluta del servidor
+`app/app.py:144-145`
+
+- **Qué es:** el estado devuelve `archivo=/descargar?archivo=%2Fapp%2Fdownloads%2F...`.
+- **Problema:** el cliente ve `/app/downloads/...`; no es necesario porque `ruta_descarga_segura()` resuelve rutas relativas.
+- **Fix:** devolver solo el nombre de archivo o ruta relativa `downloads/...` y mantener la ruta absoluta solo en el estado interno.
+- **Si no se hace:** pequeña fuga de información y API acoplada a rutas de despliegue.

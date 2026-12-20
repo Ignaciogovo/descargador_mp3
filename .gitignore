@@ -4,8 +4,11 @@ app/__pycache__
 app/.pytest_cache
 app/logs
 venv/
+.venv/
+.pruebas/
 .pytest_cache/
 __pycache__
+*.pyc
 
 usuarios_autorizados.txt
 
@@ -14,6 +17,3 @@ usuarios_autorizados.txt
 .opencode/skills/
 skills-lock.json
 opencode.json
-
-# Pruebas locales no versionadas
-app/tests/

@@ -10,7 +10,7 @@ Flask + Telegram bot application that downloads YouTube audio/video (MP3/MP4) wi
 
 ```
 /workspace/descargador_mp3/
-├── app/
+├── app/                    # Código de la aplicación y datos locales
 │   ├── start.py            # Entry point: launches Flask/Telegram processes and cleanup
 │   ├── app.py              # Flask web application and /estado_descarga, /descargar
 │   ├── telegram_bot.py     # Telegram bot handlers and status callbacks
@@ -23,9 +23,14 @@ Flask + Telegram bot application that downloads YouTube audio/video (MP3/MP4) wi
 │   ├── urls.py             # Shared YouTube URL validation and video_id extraction
 │   ├── templates/
 │   │   └── index.html      # Web interface template
-│   ├── Dockerfile          # Docker image definition
-│   ├── docker-compose.yml  # Docker Compose configuration
-│   └── config/.env.example # Single environment template
+│   └── config/
+│       └── usuarios_autorizados.txt.example
+├── Dockerfile              # Docker image definition
+├── docker-compose.yml      # Docker Compose configuration
+├── requirements.txt        # Python dependencies
+├── .env.example            # Single environment template (copy to .env)
+├── .dockerignore
+├── pyproject.toml          # pytest/ruff tooling config
 ├── tests/                  # unittest suite (runs with or without optional stubs)
 ├── doc/                    # Technical documentation and round plans
 ├── varios/                 # Documentation images
@@ -38,21 +43,23 @@ Flask + Telegram bot application that downloads YouTube audio/video (MP3/MP4) wi
 
 ### Docker Commands
 
+Run from the repository root:
+
 ```bash
 # Build the Docker image
-docker-compose build
+docker compose build
 
 # Run the container
-docker-compose up
+docker compose up
 
 # Run in detached mode
-docker-compose up -d
+docker compose up -d
 
 # View logs
-docker-compose logs -f
+docker compose logs -f
 
 # Stop the container
-docker-compose down
+docker compose down
 ```
 
 ### Local Development (without Docker)
@@ -62,7 +69,7 @@ docker-compose down
 sudo apt update && sudo apt install ffmpeg
 
 # Python dependencies
-pip install flask 'yt-dlp[default,deno]' python-telegram-bot==20.8 python-dotenv nest-asyncio
+pip install -r requirements.txt
 
 # Run all services configured by MODO (web, telegram or ambos)
 cd app

@@ -35,10 +35,15 @@ MODO=ambos
 
 ## Archivo .env
 
-Crea un archivo `.env` en la carpeta `app` si ejecutas sin Docker (el ejemplo
-está en `app/config/.env.example`). Con el `docker-compose.yml` actual, el
-contenedor monta `${HOME}/.secrets/bot_telegram_mp3/.env` como `/app/.env` en
-solo lectura, así que edita ese archivo o cambia la ruta en el volumen:
+Crea un archivo `.env` en la raíz del repositorio a partir de `.env.example`:
+
+```bash
+cp .env.example .env
+```
+
+Con el `docker-compose.yml` de la raíz, el contenedor monta ese `.env` como
+`/app/.env` en solo lectura. Para ejecutar sin Docker también se lee el `.env`
+de la raíz (y, si existe, se prioriza `app/.env`).
 
 ```bash
 # Modo de ejecución: web, telegram o ambos
@@ -67,30 +72,35 @@ La lista de usuarios autorizados, si `CONTROL_ACCESO=S`, vive en
 
 ```
 descargador_mp3/
+├── Dockerfile
+├── docker-compose.yml
+├── requirements.txt
+├── .env.example           # Plantilla de configuración
+├── .env                   # Configuración local (ignorada por Git)
 └── app/
     ├── app.py
     ├── gestion_download.py
+    ├── archivos.py
     ├── cola_descargas.py
     ├── telegram_bot.py
+    ├── telegram_callback.py
     ├── acceso.py
     ├── admin.py
+    ├── logging_config.py
     ├── rutas.py
     ├── urls.py
     ├── start.py
     ├── templates/
     │   └── index.html
-    ├── Dockerfile
-    ├── docker-compose.yml
-    ├── .env                # Configuración local (o montada desde secrets)
     ├── config/
-    │   ├── .env.example
     │   └── usuarios_autorizados.txt
+    ├── logs/
     └── downloads/          # Se crea automáticamente
 ```
 
 ### docker-compose.yml
 
-El archivo real está en `app/docker-compose.yml` (se ejecuta desde `app/`):
+El archivo real está en la raíz del repositorio (se ejecuta desde la raíz):
 
 ```yaml
 services:
@@ -98,15 +108,15 @@ services:
     container_name: downloader_mp3
     build: .
     ports:
-      - "5000:5000"
+      - "127.0.0.1:5000:5000"
     volumes:
-      - .:/app
-      - ./logs:/app/logs
-      - ${HOME}/.secrets/bot_telegram_mp3/.env:/app/.env:ro
+      - ./app:/app
+      - ./app/logs:/app/logs
+      - ./.env:/app/.env:ro
 ```
 
 `MODO`, `TELEGRAM_BOT_TOKEN`, `CONTROL_ACCESO`, `TELEGRAM_ADMIN_ID` y
-`MAX_COLA_DESCARGAS` se leen desde el `.env` montado en `/app/.env`.
+`MAX_COLA_DESCARGAS` se leen desde el `.env` de la raíz montado en `/app/.env`.
 Compose ya no declara `version` ni variables `FLASK_APP`/`FLASK_ENV`.
 
 El contenedor se ejecuta como root (pendiente de mejora); `start.py` se
@@ -116,27 +126,27 @@ lanza directamente con `CMD ["python", "start.py"]`.
 
 ```bash
 # Construir la imagen
-docker-compose build
+docker compose build
 
 # Iniciar el contenedor
-docker-compose up
+docker compose up
 
 # Iniciar en segundo plano
-docker-compose up -d
+docker compose up -d
 
 # Ver logs
-docker-compose logs -f
+docker compose logs -f
 
 # Detener
-docker-compose down
+docker compose down
 
 # Reiniciar
-docker-compose restart
+docker compose restart
 ```
 
-El `Dockerfile` instala `yt-dlp[default,deno]` sin versión fijada: en cada
-reconstrucción completa (`docker-compose build --no-cache`) se descarga la
-última versión estable disponible en PyPI.
+El `Dockerfile` instala las dependencias desde `requirements.txt` (en la raíz),
+con versiones fijadas (incluido `yt-dlp[default,deno]`). Para actualizar, cambia
+la versión en `requirements.txt` y reconstruye la imagen.
 
 ---
 
@@ -151,27 +161,33 @@ python3 --version
 # Instalar FFmpeg del sistema (yt-dlp lo busca en PATH)
 sudo apt update && sudo apt install ffmpeg
 
-# Instalar dependencias Python (yt-dlp con runtime JS deno incluido)
-pip install flask 'yt-dlp[default,deno]' python-telegram-bot==20.8 python-dotenv nest-asyncio
+# Instalar dependencias Python fijadas en requirements.txt (desde la raíz)
+pip install -r requirements.txt
 ```
 
 ### Estructura de archivos
 
 ```
 descargador_mp3/
+├── requirements.txt
+├── .env.example
+├── .env                   # Tu configuración local
 └── app/
     ├── app.py
     ├── gestion_download.py
+    ├── archivos.py
     ├── cola_descargas.py
     ├── telegram_bot.py
+    ├── telegram_callback.py
     ├── acceso.py
     ├── admin.py
+    ├── logging_config.py
     ├── rutas.py
     ├── urls.py
     ├── start.py
     ├── templates/
     │   └── index.html
-    ├── .env                # Tus configuraciones
+    ├── logs/
     └── downloads/          # Se crea automáticamente al descargar
 ```
 

@@ -311,19 +311,12 @@ YouTube puede devolver un 403 intermitente al descargar el audio del cliente
 2. Segundo intento: `extractor_args: {'youtube': {'player_client': ['visionos']}}`.
 3. Tercer intento: `extractor_args: {'youtube': {'player_client': ['tv_samsung']}}`.
 
-Solo se reintenta cuando el error contiene `HTTP Error 403`. Otros errores
-salen inmediatamente. Los tests de esta lógica están en
+Solo se reintenta cuando el error indica HTTP 403 (por estado o por texto).
+Otros errores salen inmediatamente. Los tests de esta lógica están en
 `tests/test_gestion_download.py`.
 
-### Otras funciones
-
-```python
-def borrar_archivos(nombre=None):
-    """Borra archivos de más de 2 horas"""
-    
-def renombrar_archivo(original_path):
-    """Cambia nombre si tiene caracteres especiales"""
-```
+La limpieza (`borrar_archivos`) y el renombrado (`renombrar_archivo`) viven en
+`app/archivos.py`; la limpieza ignora `.part` y temporales.
 
 ---
 
@@ -388,7 +381,7 @@ async def handle_callback(update, context):
     """Se ejecuta cuando el usuario hace clic en un botón"""
     # El decorador comprueba autorización
     # Valida formato y video_id; usa https://youtu.be/<video_id>
-    # Usa crear_callback_telegram(..., loop=_bot_loop) como estado_callback
+    # Usa telegram_callback.crear_callback_telegram(..., loop=...) como estado_callback
     # Programa el envío con asyncio.run_coroutine_threadsafe()
     # Envía el archivo si no supera 50 MB
 ```
@@ -499,8 +492,10 @@ function verificarEstado() {
 | `app.py` | Servidor web y API REST |
 | `cola_descargas.py` | Gestionar cola de descargas por proceso (threading) |
 | `gestion_download.py` | Descargar videos con yt-dlp (FFmpeg del sistema) |
-| `telegram_bot.py` | Bot de Telegram y callbacks no bloqueantes |
+| `archivos.py` | Limpieza y renombrado de archivos |
+| `telegram_bot.py` / `telegram_callback.py` | Bot de Telegram y envío de callbacks |
 | `acceso.py` / `admin.py` | Control de acceso y administración de usuarios |
+| `logging_config.py` / `cola_logs.py` | Configuración y logs de la cola |
 | `rutas.py` / `urls.py` | Rutas base y validación compartida de URLs |
 | `index.html` | Interfaz web con AJAX y polling |
 

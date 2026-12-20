@@ -5,11 +5,11 @@ Gestiona usuarios autorizados y registro de intentos no autorizados.
 import os
 import logging
 import functools
-from datetime import datetime, timedelta
+import tempfile
 from pathlib import Path
 from typing import Optional, Callable, Union, Dict, Tuple
-from logging.handlers import TimedRotatingFileHandler
 
+from logging_config import configurar_logger
 from rutas import CONFIG_DIR, LOGS_DIR
 
 
@@ -36,43 +36,12 @@ def _obtener_logger() -> logging.Logger:
     if _logger is not None:
         return _logger
 
-    formato = logging.Formatter(
+    _logger = configurar_logger(
+        "access_control",
+        ARCHIVO_LOG,
         "%(asctime)s | %(levelname)s | %(message)s",
-        datefmt="%Y-%m-%d %H:%M:%S"
+        level=logging.INFO,
     )
-
-    _logger = logging.getLogger("access_control")
-    _logger.setLevel(logging.INFO)
-
-    if not _logger.handlers:
-        handler = None
-        try:
-            _crear_carpeta_logs()
-            handler = TimedRotatingFileHandler(
-                ARCHIVO_LOG,
-                when="midnight",
-                interval=1,
-                backupCount=7,
-                encoding="utf-8"
-            )
-        except OSError as e:
-            print(f"[ACCESO] Error creando logger en {ARCHIVO_LOG}: {e}")
-            try:
-                handler = TimedRotatingFileHandler(
-                    "/tmp/access.log",
-                    when="midnight",
-                    interval=1,
-                    backupCount=7,
-                    encoding="utf-8"
-                )
-            except OSError as e_fallback:
-                print(f"[ACCESO] Error creando logger en /tmp/access.log: {e_fallback}")
-                handler = logging.StreamHandler()
-
-        handler.setLevel(logging.INFO)
-        handler.setFormatter(formato)
-        _logger.addHandler(handler)
-
     return _logger
 
 
@@ -94,6 +63,49 @@ def _crear_archivo_usuarios_si_no_existe() -> None:
             print(f"[ACCESO] Error creando archivo usuarios: {e}")
 
 
+def _parsear_linea_usuario(linea: str) -> Optional[Tuple[str, str]]:
+    linea = linea.strip()
+    if not linea or linea.startswith("#"):
+        return None
+    if "|" in linea:
+        user_id, nombre = linea.split("|", 1)
+        user_id = user_id.strip()
+        if user_id:
+            return user_id, nombre.strip()
+        return None
+    return linea, "Sin nombre"
+
+
+def _leer_lineas_usuarios():
+    _crear_archivo_usuarios_si_no_existe()
+    try:
+        with open(ARCHIVO_USUARIOS, "r", encoding="utf-8") as f:
+            return f.readlines()
+    except FileNotFoundError:
+        return []
+    except IOError as e:
+        print(f"[ACCESO] Error leyendo usuarios: {e}")
+        return []
+
+
+def _escribir_usuarios_atomico(lineas) -> None:
+    carpeta = os.path.dirname(ARCHIVO_USUARIOS) or "."
+    Path(carpeta).mkdir(parents=True, exist_ok=True)
+    fd, temporal = tempfile.mkstemp(dir=carpeta, prefix=".usuarios_", text=True)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.writelines(lineas)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(temporal, ARCHIVO_USUARIOS)
+    except OSError:
+        try:
+            os.unlink(temporal)
+        except OSError:
+            pass
+        raise
+
+
 @functools.lru_cache(maxsize=1)
 def _obtener_usuarios_raw() -> Dict[str, str]:
     """Obtiene diccionario de usuarios {user_id: nombre} desde el archivo.
@@ -103,23 +115,12 @@ def _obtener_usuarios_raw() -> Dict[str, str]:
     Returns:
         Dict de {user_id: nombre}.
     """
-    _crear_archivo_usuarios_si_no_existe()
-    
     usuarios = {}
     try:
-        with open(ARCHIVO_USUARIOS, "r", encoding="utf-8") as f:
-            for linea in f:
-                linea = linea.strip()
-                if linea and not linea.startswith("#"):
-                    partes = linea.split("|")
-                    if len(partes) >= 2:
-                        user_id = partes[0].strip()
-                        nombre = partes[1].strip()
-                        usuarios[user_id] = nombre
-                    elif len(partes) == 1 and partes[0].strip():
-                        usuarios[partes[0].strip()] = "Sin nombre"
-    except FileNotFoundError:
-        pass
+        for linea in _leer_lineas_usuarios():
+            parseada = _parsear_linea_usuario(linea)
+            if parseada:
+                usuarios[parseada[0]] = parseada[1]
     except IOError as e:
         print(f"[ACCESO] Error leyendo usuarios: {e}")
     
@@ -315,16 +316,20 @@ def anadir_usuario(user_id: str, nombre: str) -> Tuple[bool, str]:
     
     if len(nombre_limpio) > 50:
         return False, "El nombre es demasiado largo (máx 50 caracteres)"
-    
-    _crear_archivo_usuarios_si_no_existe()
+
+    if "|" in nombre_limpio:
+        return False, "El nombre no puede contener '|'"
     
     usuarios = _obtener_usuarios_raw()
     if user_id in usuarios:
         return False, f"El usuario {user_id} ya está autorizado como '{usuarios[user_id]}'"
     
     try:
-        with open(ARCHIVO_USUARIOS, "a", encoding="utf-8") as f:
-            f.write(f"{user_id}|{nombre_limpio}\n")
+        lineas = _leer_lineas_usuarios()
+        if lineas and not lineas[-1].endswith("\n"):
+            lineas[-1] += "\n"
+        lineas.append(f"{user_id}|{nombre_limpio}\n")
+        _escribir_usuarios_atomico(lineas)
         limpiar_cache_usuarios()
         return True, f"Usuario '{nombre_limpio}' ({user_id}) añadido correctamente"
     except IOError as e:
@@ -354,10 +359,13 @@ def eliminar_usuario(user_id: str) -> Tuple[bool, str]:
     nombre = usuarios[user_id]
     
     try:
-        with open(ARCHIVO_USUARIOS, "w", encoding="utf-8") as f:
-            for uid, nom in usuarios.items():
-                if uid != user_id:
-                    f.write(f"{uid}|{nom}\n")
+        lineas_restantes = []
+        for linea in _leer_lineas_usuarios():
+            parseada = _parsear_linea_usuario(linea)
+            if parseada and parseada[0] == user_id:
+                continue
+            lineas_restantes.append(linea)
+        _escribir_usuarios_atomico(lineas_restantes)
         limpiar_cache_usuarios()
         return True, f"Usuario '{nombre}' ({user_id}) eliminado correctamente"
     except IOError as e:

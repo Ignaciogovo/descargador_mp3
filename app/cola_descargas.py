@@ -1,22 +1,24 @@
 import os
 import queue
 import threading
+import uuid
 from dotenv import load_dotenv
 from gestion_download import download_mp3
 from cola_logs import log_agregar, log_procesar, log_completar, log_obtener_posicion, log_cola_vacia, log_avance_cola
 from rutas import BASE_DIR
 
 load_dotenv(BASE_DIR / '.env')
+load_dotenv(BASE_DIR.parent / '.env')
 
 MAX_COLA = int(os.environ.get('MAX_COLA_DESCARGAS', 50))
 
 
 class SolicitudDescarga:
-    def __init__(self, user_id, url, formato, callback=None):
+    def __init__(self, user_id, url, formato):
+        self.id = f"{user_id}:{uuid.uuid4().hex}"
         self.user_id = user_id
         self.url = url
         self.formato = formato
-        self.callback = callback
         self.estado_callback = None
         self.posicion = None
 
@@ -38,20 +40,21 @@ class ColaDescargas:
     def obtener_posicion(self, user_id):
         with self.lock:
             for sol in self.cola.queue:
-                if sol.user_id == user_id:
+                if sol.user_id == user_id or sol.id == user_id:
                     log_obtener_posicion(user_id, sol.posicion, self.nombre_cola)
                     return sol.posicion
             
-            if user_id in self.solicitudes:
-                posicion = self.solicitudes[user_id].posicion
-                log_obtener_posicion(user_id, posicion, self.nombre_cola)
-                return posicion
+            for solicitud in self.solicitudes.values():
+                if solicitud.user_id == user_id or solicitud.id == user_id:
+                    posicion = solicitud.posicion
+                    log_obtener_posicion(user_id, posicion, self.nombre_cola)
+                    return posicion
             
             log_obtener_posicion(user_id, -1, self.nombre_cola)
             return -1
 
-    def agregar(self, user_id, url, formato, callback=None, estado_callback=None):
-        solicitud = SolicitudDescarga(user_id, url, formato, callback)
+    def agregar(self, user_id, url, formato, estado_callback=None):
+        solicitud = SolicitudDescarga(user_id, url, formato)
         solicitud.estado_callback = estado_callback
 
         with self.lock:
@@ -64,7 +67,7 @@ class ColaDescargas:
             # Posición = solicitudes por delante (en espera + en proceso).
             posicion = solicitudes_activas
             solicitud.posicion = posicion
-            self.solicitudes[user_id] = solicitud
+            self.solicitudes[solicitud.id] = solicitud
             self.cola.put(solicitud)
 
             # Arrancar el worker dentro del lock: si se hiciera fuera, una
@@ -112,8 +115,7 @@ class ColaDescargas:
             # Al terminar, las que esperan avanzan una posición.
             with self.lock:
                 self.procesando = False
-                if self.solicitudes.get(solicitud.user_id) is solicitud:
-                    del self.solicitudes[solicitud.user_id]
+                self.solicitudes.pop(solicitud.id, None)
                 en_espera = list(self.cola.queue)
                 for sol in en_espera:
                     posicion_anterior = sol.posicion

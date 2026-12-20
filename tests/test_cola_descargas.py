@@ -21,17 +21,13 @@ os.environ.setdefault("LOG_DIR", tempfile.mkdtemp(prefix="cola_logs_"))
 sys.path.insert(
     0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "app")
 )
+sys.path.insert(
+    0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tests")
+)
 
-try:
-    import yt_dlp  # noqa: F401
-except ImportError:
-    sys.modules["yt_dlp"] = types.ModuleType("yt_dlp")
-try:
-    import dotenv  # noqa: F401
-except ImportError:
-    _m = types.ModuleType("dotenv")
-    _m.load_dotenv = lambda *a, **k: None
-    sys.modules["dotenv"] = _m
+from stubs import instalar_stubs
+
+instalar_stubs()
 
 import cola_descargas as cd
 
@@ -125,6 +121,35 @@ class TestColaDescargas(unittest.TestCase):
         self.assertTrue(esperar_hasta(lambda: len(self.completadas) == 2))
         self.assertTrue(self.completadas[0][1].startswith("Error:"))
         self.assertEqual(self.completadas[1][1], "downloads/url1.mp3")
+
+    def test_mismo_usuario_puede_encolar_dos_solicitudes(self):
+        bloqueo = threading.Event()
+        completadas = []
+
+        def fake_download(url, formato="mp3"):
+            if url == "url0":
+                bloqueo.wait(timeout=5)
+            return f"downloads/{url}.mp3"
+
+        def callback(estado, **kwargs):
+            if estado == "completado":
+                completadas.append(kwargs.get("archivo"))
+
+        cd.download_mp3 = fake_download
+        self.assertEqual(
+            self.cola.agregar("u0", "url0", "mp3", estado_callback=callback), (True, 0)
+        )
+        self.assertEqual(
+            self.cola.agregar("u0", "url1", "mp3", estado_callback=callback), (True, 1)
+        )
+        self.assertEqual(len(self.cola.solicitudes), 2)
+
+        bloqueo.set()
+        self.assertTrue(esperar_hasta(lambda: len(completadas) == 2))
+        self.assertEqual(
+            sorted(completadas), ["downloads/url0.mp3", "downloads/url1.mp3"]
+        )
+        self.assertTrue(esperar_hasta(lambda: self.cola.solicitudes == {}))
 
     def test_cola_llena_rechaza_y_notifica_completado(self):
         cd.MAX_COLA = 2

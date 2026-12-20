@@ -1,0 +1,17 @@
+.git
+.env
+app/.env
+app/downloads/
+app/logs/
+app/__pycache__/
+**/__pycache__/
+*.pyc
+.pytest_cache/
+app/.pytest_cache/
+app/config/usuarios_autorizados.txt
+tests/
+doc/
+varios/
+.opencode/
+.agents/
+.pruebas/

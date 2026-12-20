@@ -1,62 +1,42 @@
 import yt_dlp
-import os
-import time
-import re
 import uuid
 
+from archivos import renombrar_archivo
 from rutas import DOWNLOADS_DIR
 
 
 # yt-dlp depende de FFmpeg del sistema para procesar archivos multimedia:
 # sudo apt update && sudo apt install ffmpeg
 
-def borrar_archivos(nombre=None):
+CLIENTES_REINTENTO = (None, ['visionos'], ['tv_samsung'])
 
-    if nombre == None: #-- Se borran los archivos creados después de dos horas
-        # Tiempo actual en segundos
-        tiempo_actual = time.time()
-        # Tiempo límite (2 horas = 7200 segundos)
-        limite_tiempo = tiempo_actual - 7200     
-        #Carpeta donde se encuentran las descargas        
-        downloads_dir = str(DOWNLOADS_DIR)
-        if os.path.exists(downloads_dir):
-            for file in os.listdir(downloads_dir):
-                file_path = os.path.join(downloads_dir, file)
-                try:
-                    if os.path.isfile(file_path):
-                        tiempo_creacion = os.path.getctime(file_path)
-                        if limite_tiempo > tiempo_creacion:
-                            os.remove(file_path)
-                            print(f"Borrado archivo max 2 horas: {file_path}")
-                except Exception as e:
-                    print(f"No se pudo borrar el archivo {file_path}: {e}")
-    else:
-        try:
-                    if os.path.isfile(nombre):
-                        os.remove(nombre)
-        except Exception as e:
-                    print(f"No se pudo borrar el archivo {nombre}: {e}")
-        
 
-def renombrar_archivo(original_path):    
-    # Remplazamos todos los simbolos que puedan generar problemas con la ruta
-    patron = r'[:*?"<>|~#¬｜ &]'
-    nuevo_path = re.sub(patron, '_', original_path)
-    
-    # Renombrar el archivo
-    if original_path != nuevo_path:
-        os.rename(original_path, nuevo_path)
-    return(nuevo_path)
+def _es_error_403(error):
+    actual = error
+    visitados = set()
+    while actual is not None and id(actual) not in visitados:
+        visitados.add(id(actual))
+        if getattr(actual, "status", None) == 403 or getattr(actual, "code", None) == 403:
+            return True
+        if "HTTP Error 403" in str(actual) or "403: Forbidden" in str(actual):
+            return True
+        causa = getattr(actual, "cause", None) or getattr(actual, "__cause__", None)
+        if causa is None:
+            exc_info = getattr(actual, "exc_info", None)
+            if isinstance(exc_info, tuple) and len(exc_info) > 1:
+                causa = exc_info[1]
+        actual = causa
+    return False
+
 
 def download_mp3(url, formato='mp3'):
     # YouTube devuelve 403 intermitente al descargar el audio del cliente
     # visionos por defecto; reintentar con un cliente fijo evita ese formato.
-    intentos = (None, ['visionos'], ['tv_samsung'])
     error_msg = ""
     token = uuid.uuid4().hex[:8]
     DOWNLOADS_DIR.mkdir(parents=True, exist_ok=True)
 
-    for player_client in intentos:
+    for player_client in CLIENTES_REINTENTO:
         try:
             # Configuración general
             yt_opts = {
@@ -129,20 +109,10 @@ def download_mp3(url, formato='mp3'):
 
         except Exception as e:
             error_msg = str(e)
-            if "HTTP Error 403" not in error_msg:
+            if not _es_error_403(e):
                 break
 
     if "Sign in to confirm your age" in error_msg or "Use --cookies-from-browser" in error_msg:
         return "Error: Este video requiere autenticación (iniciar sesión en YouTube). El programa actualmente no está preparado para manejar videos con restricción por edad."
     print(error_msg)
     return f"Error: No se pudo obtener la información del video. Detalles: {error_msg}"
-
-    
-
-
-
-
-#pruebas
-if __name__ == '__main__':
-    print(download_mp3('https://www.youtube.com/watch?v=nBmNcLBaPUE&list=RD3xt8Mp8oWzc&index=2&pp=8AUB','mp3'))
-    borrar_archivos()

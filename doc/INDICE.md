@@ -1,17 +1,22 @@
 # Documentación Técnica del Descargador MP3
 
-## Índice
+## Guías principales
 
-1. [Visión General del Proyecto](vision-general.md) - Qué es y para qué sirve
+1. [Configuración](configuracion.md) - Variables de entorno y Docker
 2. [Arquitectura del Sistema](arquitectura.md) - Cómo se organizan los componentes
-3. [Conceptos Básicos](conceptos-basicos.md) - Threading, AJAX, Polling explicados para principiantes
-4. [Flujo de Datos](flujo-de-datos.md) - Cómo viajan los datos desde el usuario hasta el archivo descargado
+3. [Flujo de Datos](flujo-de-datos.md) - Cómo viajan los datos desde el usuario hasta el archivo descargado
+
+## Guías de apoyo
+
+4. [Visión General del Proyecto](vision-general.md) - Qué es y para qué sirve
 5. [Componentes del Código](componentes-codigo.md) - Explicación de cada archivo Python
 6. [Interfaz Web](interfaz-web.md) - Cómo funciona la página web
 7. [Bot de Telegram](telegram-bot.md) - Funcionamiento del bot
-8. [Configuración](configuracion.md) - Variables de entorno y Docker
+8. [Conceptos Básicos](conceptos-basicos.md) - Threading, AJAX, Polling explicados para principiantes
 9. [Glosario](glosario.md) - Términos técnicos utilizados
-10. [Rondas de ejecución](rondas.md) - Plan de mejoras por rondas y su validación
+
+El historial de auditorías y rondas de trabajo está en `doc/historial/` y no
+forma parte de las guías de usuario.
 
 ## Cómo leer esta documentación
 

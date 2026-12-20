@@ -9,14 +9,15 @@ from unittest import mock
 sys.path.insert(
     0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "app")
 )
+sys.path.insert(
+    0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tests")
+)
 
-try:
-    import yt_dlp  # noqa: F401
-except ImportError:
-    _ytdlp = types.ModuleType("yt_dlp")
-    _ytdlp.YoutubeDL = None
-    sys.modules["yt_dlp"] = _ytdlp
+from stubs import instalar_stubs
 
+instalar_stubs()
+
+import archivos as arch  # noqa: E402
 import gestion_download as gd  # noqa: E402
 import rutas  # noqa: E402
 
@@ -110,16 +111,40 @@ class TestDescargaReintento(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             archivo_viejo = Path(tmp) / "viejo.mp3"
             archivo_nuevo = Path(tmp) / "nuevo.mp3"
+            archivo_parcial = Path(tmp) / "descarga.mp3.part"
             archivo_viejo.write_text("viejo", encoding="utf-8")
             archivo_nuevo.write_text("nuevo", encoding="utf-8")
-            with mock.patch.object(gd, "DOWNLOADS_DIR", Path(tmp)), \
+            archivo_parcial.write_text("parcial", encoding="utf-8")
+            with mock.patch.object(arch, "DOWNLOADS_DIR", Path(tmp)), \
                     mock.patch.object(
-                        gd.os.path, "getctime",
-                        side_effect=lambda p: 0 if p.endswith("viejo.mp3") else 9e12,
+                        arch.os.path, "getctime",
+                        side_effect=lambda p: 0 if p.endswith(("viejo.mp3", ".part")) else 9e12,
                     ):
-                gd.borrar_archivos()
+                arch.borrar_archivos()
             self.assertFalse(archivo_viejo.exists())
             self.assertTrue(archivo_nuevo.exists())
+            self.assertTrue(archivo_parcial.exists())
+
+    def test_reintenta_403_por_estado_aunque_cambie_el_texto(self):
+        class Error403(Exception):
+            status = 403
+
+        opciones = []
+        resultados = [
+            Error403("un error distinto"),
+            self._info(),
+        ]
+
+        def crear_ydl(opts):
+            opciones.append(opts)
+            return _YoutubeDLFalso(opts, resultados[len(opciones) - 1])
+
+        with mock.patch.object(gd.yt_dlp, "YoutubeDL", side_effect=crear_ydl):
+            ruta = gd.download_mp3("https://www.youtube.com/watch?v=x", "mp4")
+
+        self.assertEqual(ruta, "downloads/video.mp4")
+        self.assertEqual(len(opciones), 2)
+        self.assertEqual(gd.CLIENTES_REINTENTO, (None, ["visionos"], ["tv_samsung"]))
 
     def test_error_que_no_es_403_no_reintenta(self):
         opciones = []

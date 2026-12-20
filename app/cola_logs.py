@@ -1,61 +1,22 @@
 import logging
 import os
-from logging.handlers import TimedRotatingFileHandler
 
+from logging_config import configurar_logger
 from rutas import LOGS_DIR
 
 
 def setup_logger(name='cola'):
-    """Configura un logger que escribe en archivo y consola"""
-    
+    """Configura un logger que escribe en archivo y consola."""
     log_dir = os.environ.get('LOG_DIR') or str(LOGS_DIR)
     log_file = os.path.join(log_dir, 'cola_descargas.log')
-    
-    if not os.path.exists(log_dir):
-        try:
-            os.makedirs(log_dir, exist_ok=True)
-        except OSError:
-            log_file = '/tmp/cola_descargas.log'
-    
-    logger = logging.getLogger(name)
-    logger.setLevel(logging.DEBUG)
-    
-    if not logger.handlers:
-        formatter = logging.Formatter(
-            '%(asctime)s | %(levelname)-8s | [%(colatype)s] | %(message)s',
-            datefmt='%Y-%m-%d %H:%M:%S'
-        )
-        
-        try:
-            file_handler = TimedRotatingFileHandler(
-                log_file,
-                when='midnight',
-                interval=1,
-                backupCount=7,
-                encoding='utf-8'
-            )
-        except OSError:
-            try:
-                file_handler = TimedRotatingFileHandler(
-                    '/tmp/cola_descargas.log',
-                    when='midnight',
-                    interval=1,
-                    backupCount=7,
-                    encoding='utf-8'
-                )
-            except OSError:
-                file_handler = logging.StreamHandler()
-        file_handler.setLevel(logging.DEBUG)
-        file_handler.setFormatter(formatter)
-        
-        console_handler = logging.StreamHandler()
-        console_handler.setLevel(logging.INFO)
-        console_handler.setFormatter(formatter)
-        
-        logger.addHandler(file_handler)
-        logger.addHandler(console_handler)
-    
-    return logger
+    return configurar_logger(
+        name,
+        log_file,
+        '%(asctime)s | %(levelname)-8s | [%(colatype)s] | %(message)s',
+        level=logging.DEBUG,
+        consola=True,
+        rotar=False,
+    )
 
 cola_logger = setup_logger('cola')
 

@@ -10,6 +10,7 @@ from urls import es_url_youtube
 from rutas import BASE_DIR, DOWNLOADS_DIR
 
 load_dotenv(BASE_DIR / '.env')
+load_dotenv(BASE_DIR.parent / '.env')
 
 app = Flask(__name__)
 
@@ -108,8 +109,8 @@ def formulario():
             
             if not exito:
                 if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
-                    return jsonify({'error': posicion})
-                mensaje = posicion
+                    return jsonify({'error': posicion}), 400
+                return posicion, 400
             else:
                 estados_descarga[session_id]['posicion'] = posicion
                 
@@ -120,6 +121,7 @@ def formulario():
                     mensaje = "Tu descarga está siendo procesada..."
                 else:
                     mensaje = f"Tu descarga está en cola. Posición: {posicion + 1}"
+                return mensaje, 200
 
     return render_template('index.html')
 
@@ -142,7 +144,13 @@ def estado_descarga():
                 data['estado'] = 'desconocido'
         
         if data['estado'] == 'completado' and data['archivo']:
-            data['archivo'] = f"/descargar?archivo={quote(data['archivo'], safe='')}"
+            archivo = data['archivo']
+            if os.path.isabs(archivo):
+                try:
+                    archivo = os.path.relpath(archivo, str(BASE_DIR))
+                except ValueError:
+                    archivo = os.path.basename(archivo)
+            data['archivo'] = f"/descargar?archivo={quote(archivo, safe='')}"
         return jsonify(data)
     return jsonify({'estado': 'desconocido'})
 

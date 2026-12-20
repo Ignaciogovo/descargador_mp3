@@ -15,85 +15,11 @@ from unittest import mock
 os.environ.setdefault("LOG_DIR", tempfile.mkdtemp(prefix="tg_logs_"))
 APP_DIR = Path(__file__).resolve().parent.parent / "app"
 sys.path.insert(0, str(APP_DIR))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-try:
-    import yt_dlp  # noqa: F401
-except ImportError:
-    sys.modules["yt_dlp"] = types.ModuleType("yt_dlp")
-try:
-    import dotenv  # noqa: F401
-except ImportError:
-    _m = types.ModuleType("dotenv")
-    _m.load_dotenv = lambda *a, **k: None
-    sys.modules["dotenv"] = _m
-try:
-    import nest_asyncio  # noqa: F401
-except ImportError:
-    _m = types.ModuleType("nest_asyncio")
-    _m.apply = lambda: None
-    sys.modules["nest_asyncio"] = _m
-try:
-    import telegram
-except ImportError:
-    telegram = types.ModuleType("telegram")
-    sys.modules["telegram"] = telegram
+from stubs import instalar_stubs
 
-if not hasattr(telegram, "Update"):
-    class Update:
-        pass
-
-    telegram.Update = Update
-if not hasattr(telegram, "InlineKeyboardButton"):
-    class InlineKeyboardButton:
-        def __init__(self, *args, **kwargs):
-            pass
-
-    telegram.InlineKeyboardButton = InlineKeyboardButton
-if not hasattr(telegram, "InlineKeyboardMarkup"):
-    class InlineKeyboardMarkup:
-        def __init__(self, *args, **kwargs):
-            pass
-
-    telegram.InlineKeyboardMarkup = InlineKeyboardMarkup
-
-try:
-    import telegram.ext as _ext
-except ImportError:
-    _ext = types.ModuleType("telegram.ext")
-    sys.modules["telegram.ext"] = _ext
-    telegram.ext = _ext
-
-if not hasattr(_ext, "Application"):
-    class Application:
-        pass
-
-    _ext.Application = Application
-if not hasattr(_ext, "CommandHandler"):
-    class CommandHandler:
-        pass
-
-    _ext.CommandHandler = CommandHandler
-if not hasattr(_ext, "MessageHandler"):
-    class MessageHandler:
-        pass
-
-    _ext.MessageHandler = MessageHandler
-if not hasattr(_ext, "CallbackQueryHandler"):
-    class CallbackQueryHandler:
-        pass
-
-    _ext.CallbackQueryHandler = CallbackQueryHandler
-if not hasattr(_ext, "ContextTypes"):
-    class ContextTypes:
-        DEFAULT_TYPE = object
-
-    _ext.ContextTypes = ContextTypes
-if not hasattr(_ext, "filters"):
-    class _Filters:
-        TEXT = object()
-        COMMAND = object()
-
-    _ext.filters = _Filters()
+instalar_stubs()
 
 import telegram_bot  # noqa: E402
 
@@ -176,7 +102,9 @@ class TestCallbackTelegram(unittest.TestCase):
         callback = telegram_bot.crear_callback_telegram(
             123, 456, context, "mp3", loop=None
         )
-        with mock.patch.object(telegram_bot, "_bot_loop", None), \
+        import telegram_callback
+
+        with mock.patch.object(telegram_callback, "_bot_loop", None), \
                 mock.patch("builtins.print") as imprimir:
             callback("avance_cola", posicion=0)
         self.assertTrue(imprimir.called)
@@ -222,6 +150,70 @@ class TestCallbackTelegram(unittest.TestCase):
         self.assertEqual(
             capturadas,
             ["https://youtu.be/dQw4w9WgXcQ", "https://youtu.be/dQw4w9WgXcQ"],
+        )
+
+    def test_callback_datos_invalidos_no_encola(self):
+        for data in ("sinpipe", "mp3|bad", "exe|dQw4w9WgXcQ"):
+            with self.subTest(data=data):
+                class FakeQuery:
+                    def __init__(self, data):
+                        self.data = data
+                        self.from_user = SimpleNamespace(id=123)
+                        self.message = SimpleNamespace(
+                            chat_id=456, reply_text=mock.AsyncMock()
+                        )
+
+                    async def answer(self):
+                        pass
+
+                    async def edit_message_reply_markup(self, **kwargs):
+                        pass
+
+                bot = _BotFalso(retardo=0)
+                context = SimpleNamespace(bot=bot)
+                update = SimpleNamespace(
+                    callback_query=FakeQuery(data),
+                    effective_user=SimpleNamespace(id=123),
+                    effective_chat=SimpleNamespace(id=456),
+                    message=None,
+                )
+                with mock.patch.dict(os.environ, {"CONTROL_ACCESO": "N"}), \
+                        mock.patch.object(telegram_bot.cola_descargas, "agregar") as agregar:
+                    asyncio.run(telegram_bot.handle_callback(update, context))
+                agregar.assert_not_called()
+                self.assertTrue(bot.terminado.is_set())
+
+    def test_handle_message_rechaza_url_no_youtube(self):
+        update = SimpleNamespace(
+            effective_user=SimpleNamespace(id=123),
+            effective_chat=SimpleNamespace(id=456),
+            message=SimpleNamespace(
+                text="https://example.com/algo", reply_text=mock.AsyncMock()
+            ),
+            callback_query=None,
+        )
+        with mock.patch.dict(os.environ, {"CONTROL_ACCESO": "N"}):
+            asyncio.run(telegram_bot.handle_message(update, None))
+        update.message.reply_text.assert_awaited_once()
+        self.assertIn("no parece válida", update.message.reply_text.await_args.args[0])
+
+    def test_handle_message_muestra_botones_con_video_id(self):
+        update = SimpleNamespace(
+            effective_user=SimpleNamespace(id=123),
+            effective_chat=SimpleNamespace(id=456),
+            message=SimpleNamespace(
+                text="https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+                reply_text=mock.AsyncMock(),
+            ),
+            callback_query=None,
+        )
+        with mock.patch.dict(os.environ, {"CONTROL_ACCESO": "N"}):
+            asyncio.run(telegram_bot.handle_message(update, None))
+        update.message.reply_text.assert_awaited_once()
+        texto = update.message.reply_text.await_args.args[0]
+        self.assertIn("URL:", texto)
+        self.assertIsNotNone(
+            update.message.reply_text.await_args.kwargs.get("reply_markup")
         )
 
 

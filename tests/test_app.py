@@ -125,11 +125,33 @@ class TestAppWeb(unittest.TestCase):
             "archivo": None,
             "creado": time.time(),
         }
-        web.estado_callback_web("completado", "s", archivo="downloads/video.mp3")
+        archivo_absoluto = os.path.join(str(web.BASE_DIR), "downloads", "video.mp3")
+        web.estado_callback_web("completado", "s", archivo=archivo_absoluto)
         r = self.client.get("/estado_descarga?session_id=s")
         data = r.get_json()
         self.assertEqual(data["estado"], "completado")
         self.assertTrue(data["archivo"].startswith("/descargar?archivo="))
+        self.assertNotIn("%2Fapp%2F", data["archivo"])
+        self.assertNotIn("/app/downloads", data["archivo"])
+
+    def test_cola_llena_ajax_devuelve_400(self):
+        web.cola_descargas.agregar = lambda *a, **k: (False, "La cola está llena.")
+        r = self.client.post(
+            "/",
+            data={"url": "https://www.youtube.com/watch?v=x", "formato": "mp3"},
+            headers={"X-Requested-With": "XMLHttpRequest"},
+        )
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("llena", r.get_json()["error"])
+
+    def test_cola_llena_no_ajax_devuelve_400_con_mensaje(self):
+        web.cola_descargas.agregar = lambda *a, **k: (False, "La cola está llena.")
+        r = self.client.post(
+            "/",
+            data={"url": "https://www.youtube.com/watch?v=x", "formato": "mp3"},
+        )
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("llena", r.get_data(as_text=True))
 
     def test_estado_descarga_error_y_desconocido(self):
         web.estados_descarga["s"] = {
@@ -175,6 +197,15 @@ class TestAppWeb(unittest.TestCase):
         }
         web.estado_callback_web("avance_cola", "s", posicion=2)
         self.assertEqual(web.estados_descarga["s"]["estado"], "en_cola")
+
+    def test_web_en_espanol_con_estetica_retro(self):
+        r = self.client.get("/")
+        html = r.get_data(as_text=True)
+        self.assertEqual(r.status_code, 200)
+        self.assertIn('lang="es"', html)
+        self.assertIn("fonts.googleapis.com/css?family=Press+Start+2P", html)
+        self.assertIn("unpkg.com/nes.css/css/nes.css", html)
+        self.assertIn("i.gifer.com/5Q0v.gif", html)
 
     def test_session_id_unico_y_sin_ip(self):
         headers = {"X-Requested-With": "XMLHttpRequest"}

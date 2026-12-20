@@ -13,25 +13,11 @@ from unittest import mock
 
 APP_DIR = Path(__file__).resolve().parent.parent / "app"
 sys.path.insert(0, str(APP_DIR))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-try:
-    import telegram  # noqa: F401
-except ImportError:
-    _tg = types.ModuleType("telegram")
+from stubs import instalar_stubs
 
-    class Update:
-        pass
-
-    _tg.Update = Update
-    _ext = types.ModuleType("telegram.ext")
-
-    class ContextTypes:
-        DEFAULT_TYPE = object
-
-    _ext.ContextTypes = ContextTypes
-    _tg.ext = _ext
-    sys.modules["telegram"] = _tg
-    sys.modules["telegram.ext"] = _ext
+instalar_stubs()
 
 import acceso  # noqa: E402
 import admin  # noqa: E402

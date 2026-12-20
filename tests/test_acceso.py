@@ -152,11 +152,36 @@ class TestUsuarios(_BaseAcceso):
             ("123456789", ""),
             ("123456789", "A"),
             ("123456789", "x" * 51),
+            ("123456789", "Nombre|ConPipe"),
         ]
         for user_id, nombre in casos:
             with self.subTest(user_id=user_id, nombre=nombre):
                 exito, _ = acceso.anadir_usuario(user_id, nombre)
                 self.assertFalse(exito)
+
+    def test_eliminar_conserva_comentarios_y_lineas(self):
+        self._escribir_usuarios(
+            "# comentario\n123456789|Usuario Uno\n987654321|Usuario Dos\n"
+        )
+        exito, mensaje = acceso.eliminar_usuario("123456789")
+        self.assertTrue(exito, mensaje)
+        with open(acceso.ARCHIVO_USUARIOS, encoding="utf-8") as f:
+            contenido = f.read()
+        self.assertIn("# comentario", contenido)
+        self.assertIn("987654321|Usuario Dos", contenido)
+        self.assertNotIn("123456789", contenido)
+
+    def test_nombre_con_pipe_existente_se_lee_completo(self):
+        self._escribir_usuarios("123456789|Nombre|ConPipe\n")
+        self.assertEqual(acceso.buscar_nombre_por_id("123456789"), "Nombre|ConPipe")
+
+    def test_fallo_al_reescribir_no_vacia_el_archivo(self):
+        self._escribir_usuarios("123456789|Usuario Uno\n")
+        with mock.patch.object(acceso.os, "replace", side_effect=OSError("fallo")):
+            exito, _ = acceso.eliminar_usuario("123456789")
+        self.assertFalse(exito)
+        with open(acceso.ARCHIVO_USUARIOS, encoding="utf-8") as f:
+            self.assertIn("123456789|Usuario Uno", f.read())
 
     def test_eliminar_usuario_y_validaciones(self):
         acceso.anadir_usuario("123456789", "Usuario Uno")
