@@ -27,70 +27,103 @@ def normalizar_url(url: str) -> str:
         return f"https://youtu.be/{video_id}"
     return url
 
-user_sessions = {}
-url_cache = {}  # {f"{user_id}|{video_id}": url_original}
+_bot_loop = None
 
-def crear_callback_telegram(user_id, chat_id, context, formato=None):
-    """Crea un callback para manejar los estados de la descarga"""
+
+def crear_callback_telegram(user_id, chat_id, context, formato=None, loop=None):
+    """Crea un callback no bloqueante para los estados de la descarga."""
     def callback_telegram_sync(estado, **kwargs):
+        loop_objetivo = loop or _bot_loop
+        if loop_objetivo is None or loop_objetivo.is_closed():
+            print(
+                f"[TELEGRAM] Sin loop activo para callback {estado} "
+                f"(user_id={user_id}, chat_id={chat_id})"
+            )
+            return
+
         posicion = kwargs.get('posicion', 0)
         archivo = kwargs.get('archivo', '')
-        
+
         async def enviar_mensaje_async():
-            if estado == "en_cola":
-                mensaje = (
-                    f"⏳ Tu descarga está en cola.\n"
-                    f"📍 Posición: {posicion + 1}\n"
-                    f"Te notificaré cuando cambie la posición y cuando termine."
-                )
-                await context.bot.send_message(chat_id=chat_id, text=mensaje)
-            
-            elif estado == "avance_cola":
-                mensaje = f"📍 Tu descarga ha avanzado. Nueva posición: {posicion + 1}"
-                await context.bot.send_message(chat_id=chat_id, text=mensaje)
-            
-            elif estado == "descargando":
-                mensaje = "🔄 Tu descarga está siendo procesada..."
-                await context.bot.send_message(chat_id=chat_id, text=mensaje)
-            
-            elif estado == "completado":
-                if archivo and not archivo.startswith("Error:"):
-                    try:
-                        file_size = os.path.getsize(archivo)
-                    except OSError:
-                        file_size = 0
-                    
-                    if file_size > TELEGRAM_MAX_FILE_SIZE:
-                        await context.bot.send_message(
-                            chat_id=chat_id,
-                            text=(
-                                f"✅ Descarga completada pero no se puede enviar por Telegram.\n"
-                                f"📁 El archivo ({file_size / (1024*1024):.1f} MB) excede el límite de 50 MB que ofrece Telegram.\n"
-                                f"🌐 Podrías intentar descargar desde la web oficial de Descargador MP3 si tienes acceso a ella."
+            try:
+                if estado == "en_cola":
+                    mensaje = (
+                        f"⏳ Tu descarga está en cola.\n"
+                        f"📍 Posición: {posicion + 1}\n"
+                        f"Te notificaré cuando cambie la posición y cuando termine."
+                    )
+                    await context.bot.send_message(chat_id=chat_id, text=mensaje)
+
+                elif estado == "avance_cola":
+                    mensaje = f"📍 Tu descarga ha avanzado. Nueva posición: {posicion + 1}"
+                    await context.bot.send_message(chat_id=chat_id, text=mensaje)
+
+                elif estado == "descargando":
+                    mensaje = "🔄 Tu descarga está siendo procesada..."
+                    await context.bot.send_message(chat_id=chat_id, text=mensaje)
+
+                elif estado == "completado":
+                    if archivo and not archivo.startswith("Error:"):
+                        try:
+                            file_size = os.path.getsize(archivo)
+                        except OSError:
+                            file_size = 0
+
+                        if file_size > TELEGRAM_MAX_FILE_SIZE:
+                            await context.bot.send_message(
+                                chat_id=chat_id,
+                                text=(
+                                    f"✅ Descarga completada pero no se puede enviar por Telegram.\n"
+                                    f"📁 El archivo ({file_size / (1024*1024):.1f} MB) excede el límite de 50 MB que ofrece Telegram.\n"
+                                    f"🌐 Podrías intentar descargar desde la web oficial de Descargador MP3 si tienes acceso a ella."
+                                )
                             )
-                        )
-                        borrar_archivos(archivo)
+                            borrar_archivos(archivo)
+                        else:
+                            with open(archivo, "rb") as f:
+                                if formato and formato.lower() == "mp3":
+                                    await context.bot.send_audio(chat_id=chat_id, audio=f)
+                                else:
+                                    await context.bot.send_video(chat_id=chat_id, video=f)
+                            await context.bot.send_message(
+                                chat_id=chat_id,
+                                text=f"✅ ¡Descarga completada! 🎵\nFormato: {formato.upper() if formato else 'MP3'}"
+                            )
                     else:
-                        with open(archivo, "rb") as f:
-                            if formato and formato.lower() == "mp3":
-                                await context.bot.send_audio(chat_id=chat_id, audio=f)
-                            else:
-                                await context.bot.send_video(chat_id=chat_id, video=f)
                         await context.bot.send_message(
                             chat_id=chat_id,
-                            text=f"✅ ¡Descarga completada! 🎵\nFormato: {formato.upper() if formato else 'MP3'}"
+                            text=f"❌ Error en la descarga:\n{archivo or 'Error desconocido'}"
                         )
-                else:
+            except Exception as e:
+                print(f"[TELEGRAM] Error en callback {estado} (user_id={user_id}): {e}")
+                try:
                     await context.bot.send_message(
                         chat_id=chat_id,
-                        text=f"❌ Error en la descarga:\n{archivo or 'Error desconocido'}"
+                        text="❌ No se pudo completar el envío por Telegram."
                     )
-        
+                except Exception as e_aviso:
+                    print(f"[TELEGRAM] Error avisando fallo al usuario {user_id}: {e_aviso}")
+                raise
+
+        def _on_done(future):
+            try:
+                exc = future.exception()
+            except Exception as e:
+                exc = e
+            if exc is not None:
+                print(
+                    f"[TELEGRAM] Error en callback {estado} "
+                    f"(user_id={user_id}, chat_id={chat_id}): {exc}"
+                )
+
         try:
-            asyncio.run(enviar_mensaje_async())
+            future = asyncio.run_coroutine_threadsafe(
+                enviar_mensaje_async(), loop_objetivo
+            )
+            future.add_done_callback(_on_done)
         except Exception as e:
-            print(f"[TELEGRAM] Error en callback {estado}: {e}")
-    
+            print(f"[TELEGRAM] Error programando callback {estado}: {e}")
+
     return callback_telegram_sync
 
 
@@ -130,8 +163,6 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     video_id = extraer_video_id(texto)
-    cache_key = f"{user_id}|{video_id}"
-    url_cache[cache_key] = f"https://youtu.be/{video_id}"
 
     keyboard = [
         [
@@ -181,10 +212,11 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     await query.edit_message_reply_markup(reply_markup=None)
 
-    cache_key = f"{user_id}|{video_id}"
-    url = url_cache.pop(cache_key, f"https://youtu.be/{video_id}")
+    url = f"https://youtu.be/{video_id}"
 
-    callback_estado = crear_callback_telegram(user_id, chat_id, context, formato)
+    callback_estado = crear_callback_telegram(
+        user_id, chat_id, context, formato, loop=_bot_loop
+    )
     exito, posicion = cola_descargas.agregar(user_id, url, formato, estado_callback=callback_estado)
     
     if not exito:
@@ -206,7 +238,7 @@ async def error_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def main():
     if not TOKEN:
         print("[TELEGRAM_BOT] ERROR: TELEGRAM_BOT_TOKEN no configurado")
-        return
+        raise RuntimeError("TELEGRAM_BOT_TOKEN no configurado")
 
     print("[TELEGRAM_BOT] Creando Application...")
     app = Application.builder().token(TOKEN).build()
@@ -230,10 +262,9 @@ async def main():
 
 
 async def iniciar_bot():
+    global _bot_loop
     print("[TELEGRAM_BOT] Iniciando bot...")
-    if not TOKEN:
-        print("[TELEGRAM_BOT] ERROR: TELEGRAM_BOT_TOKEN no configurado")
-        return
+    _bot_loop = asyncio.get_running_loop()
 
     print("[TELEGRAM_BOT] Ejecutando main()...")
     try:
@@ -242,6 +273,7 @@ async def iniciar_bot():
         print("[TELEGRAM_BOT] Interrumpido por usuario")
     except Exception as e:
         print(f"[TELEGRAM_BOT] Error general: {e}")
+        raise
 
 
 if __name__ == "__main__":
