@@ -31,6 +31,17 @@ def proceso_telegram():
     print("[TELEGRAM] Iniciando bot...")
     asyncio.run(iniciar_bot())
 
+def esperar_procesos(procesos, intervalo=1.0):
+    """Espera hasta que un proceso hijo termine y lo devuelve."""
+    if not procesos:
+        return None
+    while True:
+        for proceso in procesos:
+            if not proceso.is_alive():
+                return proceso
+        time.sleep(intervalo)
+
+
 if __name__ == '__main__':
     os.chdir(BASE_DIR)
     multiprocessing.set_start_method('spawn', force=True)
@@ -62,9 +73,21 @@ if __name__ == '__main__':
     print("[MAIN] Todos los servicios iniciados")
     
     try:
-        procesos[0].join()
+        caido = esperar_procesos(procesos)
+        if caido is not None:
+            print(
+                f"[MAIN] ERROR: el servicio {caido.name} terminó "
+                f"(exitcode={caido.exitcode})"
+            )
+            for p in procesos:
+                if p.is_alive():
+                    p.terminate()
+            for p in procesos:
+                p.join(timeout=5)
+            sys.exit(1)
     except KeyboardInterrupt:
         print("[MAIN] Apagando...")
         for p in procesos:
-            p.terminate()
+            if p.is_alive():
+                p.terminate()
         sys.exit(0)

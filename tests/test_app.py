@@ -2,7 +2,9 @@
 import os
 import sys
 import tempfile
+import time
 import unittest
+from unittest import mock
 
 os.environ.setdefault("LOG_DIR", tempfile.mkdtemp(prefix="app_logs_"))
 sys.path.insert(
@@ -17,9 +19,11 @@ class TestAppWeb(unittest.TestCase):
         self.client = web.app.test_client()
         self._agregar = web.cola_descargas.agregar
         web.cola_descargas.agregar = lambda *a, **k: (True, 0)  # sin red
+        web.estados_descarga.clear()
 
     def tearDown(self):
         web.cola_descargas.agregar = self._agregar
+        web.estados_descarga.clear()
 
     def test_formato_invalido_no_ajax_devuelve_400(self):
         r = self.client.post(
@@ -34,6 +38,55 @@ class TestAppWeb(unittest.TestCase):
         )
         self.assertEqual(r.status_code, 400)
         self.assertIn("Solo se aceptan URLs de YouTube", r.get_data(as_text=True))
+
+    def test_purga_estado_terminado_antiguo(self):
+        web.estados_descarga["viejo"] = {
+            "estado": "completado",
+            "posicion": 0,
+            "archivo": "downloads/x.mp3",
+            "creado": time.time() - 3 * 60 * 60,
+        }
+        r = self.client.get("/estado_descarga?session_id=viejo")
+        self.assertEqual(r.get_json()["estado"], "desconocido")
+        self.assertNotIn("viejo", web.estados_descarga)
+
+    def test_purga_estado_activo_muy_antiguo(self):
+        web.estados_descarga["activo_viejo"] = {
+            "estado": "en_cola",
+            "posicion": 1,
+            "archivo": None,
+            "creado": time.time() - 7 * 60 * 60,
+        }
+        r = self.client.get("/estado_descarga?session_id=activo_viejo")
+        self.assertEqual(r.get_json()["estado"], "desconocido")
+        self.assertNotIn("activo_viejo", web.estados_descarga)
+
+    def test_conserva_estado_reciente_y_purga_en_post(self):
+        ahora = time.time()
+        web.estados_descarga["reciente"] = {
+            "estado": "en_cola",
+            "posicion": 1,
+            "archivo": None,
+            "creado": ahora,
+        }
+        web.estados_descarga["viejo"] = {
+            "estado": "completado",
+            "posicion": 0,
+            "archivo": "downloads/x.mp3",
+            "creado": ahora - 3 * 60 * 60,
+        }
+        with mock.patch.object(
+            web.cola_descargas, "obtener_posicion", return_value=1
+        ):
+            r = self.client.get("/estado_descarga?session_id=reciente")
+        self.assertEqual(r.get_json()["estado"], "en_cola")
+        self.assertIn("reciente", web.estados_descarga)
+
+        self.client.post(
+            "/", data={"url": "https://www.youtube.com/watch?v=x", "formato": "avi"}
+        )
+        self.assertNotIn("viejo", web.estados_descarga)
+        self.assertIn("reciente", web.estados_descarga)
 
     def test_session_id_unico_y_sin_ip(self):
         headers = {"X-Requested-With": "XMLHttpRequest"}

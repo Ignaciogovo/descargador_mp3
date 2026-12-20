@@ -1,6 +1,7 @@
 from flask import Flask, request, render_template_string, send_file,render_template, jsonify
 import os
 import threading
+import time
 import uuid
 from urllib.parse import quote
 from dotenv import load_dotenv
@@ -17,6 +18,24 @@ app = Flask(__name__)
 estados_descarga = {}
 DIRECTORIO_DESCARGAS = os.path.realpath(DOWNLOADS_DIR)
 FORMATOS_PERMITIDOS = ('mp3', 'mp4')
+TTL_ESTADO_ACTIVO = 6 * 60 * 60
+TTL_ESTADO_TERMINADO = 2 * 60 * 60
+
+
+def _purgar_estados(ahora=None):
+    """Elimina estados caducados para acotar estados_descarga."""
+    if ahora is None:
+        ahora = time.time()
+    for session_id, data in list(estados_descarga.items()):
+        estado = data.get('estado')
+        ttl = (
+            TTL_ESTADO_TERMINADO
+            if estado in ('completado', 'error')
+            else TTL_ESTADO_ACTIVO
+        )
+        creado = data.get('creado', ahora)
+        if ahora - creado > ttl:
+            estados_descarga.pop(session_id, None)
 
 
 def ruta_descarga_segura(archivo):
@@ -44,25 +63,30 @@ def estado_callback_web(estado, session_id, **kwargs):
         if estado == "en_cola":
             estados_descarga[session_id]['estado'] = 'en_cola'
             estados_descarga[session_id]['posicion'] = posicion
+            estados_descarga[session_id].setdefault('creado', time.time())
         elif estado == "avance_cola":
             estados_descarga[session_id]['estado'] = 'avance_cola'
             estados_descarga[session_id]['posicion'] = posicion
+            estados_descarga[session_id].setdefault('creado', time.time())
         elif estado == "descargando":
             estados_descarga[session_id]['estado'] = 'descargando'
             estados_descarga[session_id]['posicion'] = 0
+            estados_descarga[session_id].setdefault('creado', time.time())
         elif estado == "completado":
             archivo = kwargs.get('archivo', '')
             if archivo and not archivo.startswith("Error:"):
                 estados_descarga[session_id] = {
                     'estado': 'completado', 
                     'posicion': 0, 
-                    'archivo': archivo
+                    'archivo': archivo,
+                    'creado': time.time()
                 }
             else:
                 estados_descarga[session_id] = {
                     'estado': 'error', 
                     'posicion': 0, 
-                    'archivo': archivo or 'Error desconocido'
+                    'archivo': archivo or 'Error desconocido',
+                    'creado': time.time()
                 }
 
 @app.route('/', methods=['GET', 'POST'])
@@ -72,6 +96,7 @@ def formulario():
     session_id = None
 
     if request.method == 'POST':
+        _purgar_estados()
         url = request.form.get('url')
         formato = request.form.get('formato')
 
@@ -87,7 +112,12 @@ def formulario():
             return mensaje, 400
         elif url:
             session_id = f"web_{uuid.uuid4().hex}"
-            estados_descarga[session_id] = {'estado': 'en_cola', 'posicion': 0, 'archivo': None}
+            estados_descarga[session_id] = {
+                'estado': 'en_cola',
+                'posicion': 0,
+                'archivo': None,
+                'creado': time.time()
+            }
             
             def callback_estado(estado, **kwargs):
                 estado_callback_web(estado, session_id, **kwargs)
@@ -114,6 +144,7 @@ def formulario():
 
 @app.route('/estado_descarga')
 def estado_descarga():
+    _purgar_estados()
     session_id = request.args.get('session_id')
     if session_id and session_id in estados_descarga:
         data = estados_descarga[session_id].copy()
