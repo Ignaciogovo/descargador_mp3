@@ -1,5 +1,4 @@
 import os
-import re
 import asyncio
 from typing import Optional
 import nest_asyncio
@@ -12,6 +11,7 @@ from cola_descargas import cola_descargas
 from acceso import requiere_autorizacion, es_usuario_autorizado, registrar_intento_bloqueado, es_admin, buscar_nombre_por_id
 from admin import admin_command
 from dotenv import load_dotenv
+from urls import es_url_youtube, extraer_video_id, es_video_id_valido
 
 from rutas import BASE_DIR
 
@@ -20,21 +20,6 @@ TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN")
 TELEGRAM_MAX_FILE_SIZE = 50 * 1024 * 1024
 
 print(f"[TELEGRAM_BOT] Token encontrado: {'SI' if TOKEN else 'NO'}")
-
-URL_PATTERN = re.compile(
-    r'https?://(?:www\.)?(?:youtube\.com/watch\?v=|youtu\.be/|youtube\.com/playlist\?list=)'
-    r'[\w\-]+(?:&[\w=&-]*)?|'
-    r'https?://(?:www\.)?[\w\-]+\.[\w\-]+(?:/[\w\-./?=&#%]*)?',
-    re.IGNORECASE
-)
-
-YOUTUBE_VIDEO_PATTERN = re.compile(r'(?:v=|/)([a-zA-Z0-9_-]{11})')
-
-def extraer_video_id(url: str) -> Optional[str]:
-    match = YOUTUBE_VIDEO_PATTERN.search(url)
-    if match:
-        return match.group(1)
-    return None
 
 def normalizar_url(url: str) -> str:
     video_id = extraer_video_id(url)
@@ -129,7 +114,8 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 def es_url_valida(texto: str) -> bool:
-    return bool(URL_PATTERN.match(texto.strip()))
+    url = texto.strip()
+    return es_url_youtube(url) and extraer_video_id(url) is not None
 
 
 @requiere_autorizacion
@@ -144,9 +130,8 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     video_id = extraer_video_id(texto)
-    if video_id:
-        cache_key = f"{user_id}|{video_id}"
-        url_cache[cache_key] = texto
+    cache_key = f"{user_id}|{video_id}"
+    url_cache[cache_key] = f"https://youtu.be/{video_id}"
 
     keyboard = [
         [
@@ -185,7 +170,14 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     data = query.data
     chat_id = query.message.chat_id
 
+    if "|" not in data:
+        await context.bot.send_message(chat_id=chat_id, text="❌ Solicitud no válida.")
+        return
     formato, video_id = data.split("|", 1)
+    formato = formato.lower()
+    if formato not in ("mp3", "mp4") or not es_video_id_valido(video_id):
+        await context.bot.send_message(chat_id=chat_id, text="❌ Solicitud no válida.")
+        return
 
     await query.edit_message_reply_markup(reply_markup=None)
 

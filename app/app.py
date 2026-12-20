@@ -2,10 +2,11 @@ from flask import Flask, request, render_template_string, send_file,render_templ
 import os
 import threading
 import uuid
-from urllib.parse import quote, urlparse
+from urllib.parse import quote
 from dotenv import load_dotenv
 from gestion_download import download_mp3,borrar_archivos
 from cola_descargas import cola_descargas
+from urls import es_url_youtube
 
 from rutas import BASE_DIR, DOWNLOADS_DIR
 
@@ -16,19 +17,6 @@ app = Flask(__name__)
 estados_descarga = {}
 DIRECTORIO_DESCARGAS = os.path.realpath(DOWNLOADS_DIR)
 FORMATOS_PERMITIDOS = ('mp3', 'mp4')
-HOSTS_YOUTUBE = ('youtube.com', 'youtu.be', 'youtube-nocookie.com')
-
-
-def es_url_youtube(url):
-    """True si la URL es http(s) y pertenece a un dominio de YouTube."""
-    try:
-        partes = urlparse(url)
-    except ValueError:
-        return False
-    if partes.scheme not in ('http', 'https') or not partes.hostname:
-        return False
-    host = partes.hostname.lower()
-    return any(host == h or host.endswith('.' + h) for h in HOSTS_YOUTUBE)
 
 
 def ruta_descarga_segura(archivo):
