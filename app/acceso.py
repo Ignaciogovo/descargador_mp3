@@ -209,7 +209,6 @@ def registrar_intento_bloqueado(user_id: Union[int, str], comando: Optional[str]
     logger = _obtener_logger()
     
     nombre = buscar_nombre_por_id(user_id)
-    user_display = f"{nombre} ({user_id})" if nombre else str(user_id)
     
     partes = [f"user_id={user_id}", f"nombre={nombre or 'desconocido'}"]
     if comando:
@@ -261,29 +260,27 @@ def requiere_autorizacion(func: Callable) -> Callable:
         
         user_id = update.effective_user.id
         
-        if hasattr(update, "message"):
+        if update.message is not None:
             comando = update.message.text
-        elif hasattr(update, "callback_query"):
+        elif update.callback_query is not None:
             comando = update.callback_query.data
         else:
             comando = None
         
-        chat_id = update.effective_chat.id if hasattr(update, "effective_chat") else None
+        effective_chat = getattr(update, "effective_chat", None)
+        chat_id = effective_chat.id if effective_chat is not None else None
         
         if not es_usuario_autorizado(user_id):
             registrar_intento_bloqueado(user_id, comando, chat_id)
-            
-            if hasattr(update, "message"):
-                await update.message.reply_text(
-                    "⛔ No tienes permiso para usar este bot.\n"
-                    "Contacta con el administrador si crees que esto es un error."
-                )
-            elif hasattr(update, "callback_query"):
+            mensaje_rechazo = (
+                "⛔ No tienes permiso para usar este bot.\n"
+                "Contacta con el administrador si crees que esto es un error."
+            )
+            if update.message is not None:
+                await update.message.reply_text(mensaje_rechazo)
+            elif update.callback_query is not None:
                 await update.callback_query.answer()
-                await update.callback_query.message.reply_text(
-                    "⛔ No tienes permiso para usar este bot.\n"
-                    "Contacta con el administrador si crees que esto es un error."
-                )
+                await update.callback_query.message.reply_text(mensaje_rechazo)
             return False
         
         registrar_acceso_permitido(user_id, comando)
@@ -347,6 +344,9 @@ def eliminar_usuario(user_id: str) -> Tuple[bool, str]:
     if not user_id.isdigit():
         return False, "El user_id debe ser numérico"
     
+    if len(user_id) < 7 or len(user_id) > 12:
+        return False, "El user_id no parece válido"
+    
     usuarios = _obtener_usuarios_raw()
     if user_id not in usuarios:
         return False, f"El usuario {user_id} no está en la lista"
@@ -408,13 +408,3 @@ def registrar_comando_admin(admin_id: str, accion: str, target: Optional[str] = 
     
     mensaje = " | ".join(partes)
     logger.info(mensaje)
-
-
-def obtener_ruta_config() -> str:
-    """Retorna la ruta del archivo de configuración de usuarios."""
-    return ARCHIVO_USUARIOS
-
-
-def obtener_ruta_log() -> str:
-    """Retorna la ruta del archivo de log de acceso."""
-    return ARCHIVO_LOG

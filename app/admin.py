@@ -2,28 +2,10 @@
 Módulo de administración para el bot de Telegram.
 Maneja los comandos de gestión de usuarios (/admin).
 """
-import re
-from typing import Optional
-from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
+from telegram import Update
 from telegram.ext import ContextTypes
 
-from acceso import es_admin, anadir_usuario, eliminar_usuario, listar_usuarios, registrar_comando_admin, buscar_nombre_por_id, es_control_acceso_activo, requiere_autorizacion
-
-
-def validar_user_id(user_id: str) -> bool:
-    """Valida que un user_id tenga el formato correcto.
-    
-    Args:
-        user_id: String con el user_id a validar.
-    
-    Returns:
-        True si es válido, False en caso contrario.
-    """
-    if not user_id.isdigit():
-        return False
-    if len(user_id) < 7 or len(user_id) > 12:
-        return False
-    return True
+from acceso import es_admin, anadir_usuario, eliminar_usuario, listar_usuarios, registrar_comando_admin, requiere_autorizacion
 
 
 @requiere_autorizacion
@@ -88,21 +70,7 @@ async def cmd_add(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     user_id = context.args[1]
     nombre = " ".join(context.args[2:])
     
-    if not validar_user_id(user_id):
-        await update.message.reply_text(
-            "❌ El user_id no parece válido.\n"
-            "Debe ser un número de 7-12 dígitos."
-        )
-        return
-    
-    if not nombre or len(nombre.strip()) < 2:
-        await update.message.reply_text(
-            "❌ El nombre no puede estar vacío o ser muy corto.\n"
-            "Mínimo 2 caracteres."
-        )
-        return
-    
-    exito, mensaje = anadir_usuario(user_id, nombre.strip())
+    exito, mensaje = anadir_usuario(user_id, nombre)
     
     registrar_comando_admin(admin_id, "add", f"{user_id}|{nombre}", "OK" if exito else "FAIL")
     
@@ -128,19 +96,6 @@ async def cmd_remove(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         return
     
     user_id = context.args[1]
-    
-    if not validar_user_id(user_id):
-        await update.message.reply_text(
-            "❌ El user_id no parece válido.\n"
-            "Debe ser un número de 7-12 dígitos."
-        )
-        return
-    
-    nombre = buscar_nombre_por_id(user_id)
-    if nombre:
-        user_display = f"{nombre} ({user_id})"
-    else:
-        user_display = user_id
     
     exito, mensaje = eliminar_usuario(user_id)
     
