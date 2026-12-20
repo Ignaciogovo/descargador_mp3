@@ -28,6 +28,13 @@ class TestAppWeb(unittest.TestCase):
         self.assertEqual(r.status_code, 400)
         self.assertIn("Formato no válido", r.get_data(as_text=True))
 
+    def test_url_no_youtube_rechazada(self):
+        r = self.client.post(
+            "/", data={"url": "https://example.com/algo", "formato": "mp3"}
+        )
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("Solo se aceptan URLs de YouTube", r.get_data(as_text=True))
+
     def test_session_id_unico_y_sin_ip(self):
         headers = {"X-Requested-With": "XMLHttpRequest"}
         data = {"url": "https://www.youtube.com/watch?v=x", "formato": "mp3"}
