@@ -11,6 +11,7 @@
 7. [Bot de Telegram](telegram-bot.md) - Funcionamiento del bot
 8. [Configuración](configuracion.md) - Variables de entorno y Docker
 9. [Glosario](glosario.md) - Términos técnicos utilizados
+10. [Rondas de ejecución](rondas.md) - Plan de mejoras por rondas y su validación
 
 ## Cómo leer esta documentación
 
