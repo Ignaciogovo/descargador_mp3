@@ -4,6 +4,9 @@ Plan derivado de `doc/pendientes.md`, contrastado con el código actual.
 Cada ronda es pequeña, independiente en lo posible y tiene su propia
 validación. No se modifica código ni se crean ramas sin autorización.
 
+Las rondas 1, 2 y 3 ya están hechas. Las rondas 4–5 comprimen los pendientes
+restantes de la auditoría.
+
 ## Decisiones por defecto
 
 Estas decisiones permiten ejecutar el plan sin bloqueos. Si alguna no te
@@ -62,7 +65,7 @@ grep -rn "/app" app --include='*.py'
 
 ---
 
-## Ronda 1 — Arranque local y rutas únicas (#1)
+## Ronda 1 — Arranque local y rutas únicas (#1) — HECHA
 
 **Objetivo:** que `cd app && python start.py` funcione sin `/app`, que todos
 los módulos usen la misma base y que el logger de acceso nunca tumbe el bot.
@@ -99,7 +102,7 @@ los módulos usen la misma base y que el logger de acceso nunca tumbe el bot.
   - `ARCHIVO_USUARIOS` y `ARCHIVO_LOG` cuelgan de `BASE_DIR` (salvo override
     de entorno).
   - Con `LOG_DIR` temporal se escribe ahí.
-- `tests/test_acceso.py` (base para ronda 6):
+- `tests/test_acceso.py` (base para ronda 4):
   - Si `CARPETA_LOGS` apunta a una ruta imposible (p. ej. un archivo como
     padre), `_obtener_logger()` no lanza y devuelve un logger operativo.
 
@@ -121,7 +124,7 @@ python -c "import rutas; print(rutas.BASE_DIR)"
 
 ---
 
-## Ronda 2 — Validación de URLs YouTube compartida (#2)
+## Ronda 2 — Validación de URLs YouTube compartida (#2) — HECHA
 
 **Objetivo:** una sola regla de URL para web y Telegram; Telegram deja de
 aceptar dominios arbitrarios.
@@ -147,7 +150,7 @@ aceptar dominios arbitrarios.
      `video_id` cumpla el patrón de 11 caracteres; si no, responder error y
      no encolar.
    - Construir URL canónica `https://youtu.be/<video_id>` (base para quitar
-     `url_cache` en ronda 7).
+     `url_cache` en ronda 3).
 4. Tests:
    - `tests/test_urls.py` con casos válidos (watch, youtu.be con query,
      shorts, embed, youtube-nocookie, subdominio `m.`) y rechazados
@@ -170,12 +173,15 @@ canales; no se puede encolar `video_id=None`.
 
 ---
 
-## Ronda 3 — Cola: alcance real y evitar colisiones (#3)
+## Ronda 3 — Robustez de ejecución y concurrencia (#3, #5, #6, #7) — HECHA
 
-**Objetivo:** evitar que dos workers pisen el mismo archivo y dejar claro el
-límite real de la cola.
+**Objetivo:** evitar colisiones de archivos entre workers, no bloquear la cola
+al subir a Telegram, detectar la muerte de cualquier proceso hijo y acotar los
+diccionarios en memoria.
 
 **Cambios:**
+
+### Cola: alcance real y evitar colisiones (#3)
 
 1. `app/gestion_download.py::download_mp3()`:
    - Generar un token único por llamada (`uuid.uuid4().hex[:8]`).
@@ -191,31 +197,10 @@ límite real de la cola.
 3. Tests:
    - `tests/test_gestion_download.py`: dos llamadas a `download_mp3()` con
      el mismo vídeo simulado generan `outtmpl` distintos, absolutos, con
-     `%(id)s` y el token único; `ffmpeg_location` se ajusta en ronda 11.
+     `%(id)s` y el token único; `ffmpeg_location` se ajusta en ronda 5.
    - Mantener los tests de reintento 403 sin depender de nombres fijos.
 
-**Validación:**
-
-```bash
-python -m unittest tests.test_gestion_download -v
-python -m unittest discover -s tests -v
-```
-
-- Inspección: dos `outtmpl` capturados en el test no son iguales.
-- Simulación de dos descargas concurrentes con `YoutubeDL` falso que
-  escriban en el `outtmpl` recibido: ambos archivos coexisten.
-
-**Criterio de hecho:** peticiones simultáneas del mismo título nunca
-comparten archivo destino; docs no prometen una cola global inexistente.
-
----
-
-## Ronda 4 — Callback de Telegram no bloqueante y loop correcto (#5)
-
-**Objetivo:** que el worker de la cola no se bloquee subiendo archivos y que
-las coroutines usen el loop del bot, con fallos registrados.
-
-**Cambios:**
+### Callback de Telegram no bloqueante y loop correcto (#5)
 
 1. `app/telegram_bot.py`:
    - Variable de módulo `_bot_loop = None`.
@@ -230,7 +215,7 @@ las coroutines usen el loop del bot, con fallos registrados.
    - Dentro de la coroutine, si falla el envío del archivo, intentar avisar
      con `send_message` de error; si también falla, registrar el error.
    - Mantener ramas de estado que sí existen (`avance_cola`, `completado`);
-     las ramas muertas se quitan en ronda 8/9.
+     las ramas muertas se quitan en ronda 4.
    - Pasar `_bot_loop` (o `loop` inyectable) al crear el callback desde
      `handle_callback`.
 2. Tests nuevos `tests/test_telegram_callback.py` (con stubs de
@@ -242,28 +227,7 @@ las coroutines usen el loop del bot, con fallos registrados.
      y se registra el fallo.
    - Sin loop disponible, el callback no revienta y registra error.
 
-**Validación:**
-
-```bash
-python -m unittest tests.test_telegram_callback -v
-python -m unittest discover -s tests -v
-```
-
-- Prueba con cola: dos descargas simuladas; la primera deja el callback
-  “subiendo” con un evento bloqueado; la segunda debe empezar antes de
-  liberar el evento.
-
-**Criterio de hecho:** el callback de Telegram retorna sin esperar la subida
-y no usa `asyncio.run` desde el hilo worker.
-
----
-
-## Ronda 5 — Supervisión de todos los procesos (#6)
-
-**Objetivo:** que la muerte de Flask o Telegram se detecte y el contenedor
-no quede “sano” con un servicio caído.
-
-**Cambios:**
+### Supervisión de todos los procesos (#6)
 
 1. `app/start.py`:
    - Extraer función `esperar_procesos(procesos, intervalo=1.0)` (o bucle en
@@ -275,89 +239,13 @@ no quede “sano” con un servicio caído.
      falla de forma fatal, salir con código distinto de 0.
 2. `app/telegram_bot.py`: no tragar el error fatal de configuración en
    `iniciar_bot()`/`main()`; imprimir mensaje claro y relanzar o `sys.exit(1)`.
-   Asegurar una única comprobación de `TOKEN`.
+   Asegurar una única comprobación de `TOKEN` (coordinar con la limpieza de
+   ronda 4).
 3. Tests (si se extrae `esperar_procesos`):
    - `tests/test_start.py` con procesos falsos: uno vivo y otro muerto;
      devuelve/identifica el muerto y no espera indefinidamente.
 
-**Validación manual:**
-
-```bash
-cd app
-MODO=ambos TELEGRAM_BOT_TOKEN= timeout 15 python start.py; echo "exit=$?"
-```
-
-Debe terminar en pocos segundos con `exit` distinto de 0 y un log que
-indique que cayó el servicio `telegram` (o el que falle primero por
-dependencias).
-
-```bash
-python -m unittest discover -s tests -v
-```
-
-**Criterio de hecho:** ningún proceso hijo muere en silencio mientras el
-padre sigue vivo.
-
----
-
-## Ronda 6 — Decorador de autorización y callback de Telegram (#4, parte de #8)
-
-**Objetivo:** corregir el decorador con `CallbackQuery`, eliminar la
-autorización duplicada y cubrirla con tests.
-
-**Cambios:**
-
-1. `app/acceso.py::requiere_autorizacion`:
-   - Cambiar `hasattr(update, "message")` por `update.message is not None`.
-   - Cambiar `hasattr(update, "callback_query")` por
-     `update.callback_query is not None`.
-   - Para `chat_id`, usar `getattr(update.effective_chat, "id", None)` si
-     `effective_chat` no es `None`.
-   - Mantener el mismo comportamiento: bloqueado registra y responde; en
-     callback hace `answer()` y `message.reply_text`; permitido registra y
-     llama al handler.
-2. `app/telegram_bot.py::handle_callback`:
-   - Aplicar `@requiere_autorizacion`.
-   - Borrar comprobación manual de `es_usuario_autorizado`,
-     `registrar_intento_bloqueado`, `registrar_acceso_permitido` y el import
-     interno repetido.
-   - Mantener `query.answer()` solo en el camino autorizado (el decorador ya
-     responde al no autorizado).
-3. Tests nuevos `tests/test_acceso.py`:
-   - `anadir_usuario`/`eliminar_usuario`/`listar_usuarios` con `tempfile` y
-     parcheo de `ARCHIVO_USUARIOS`, `ARCHIVO_LOG`, `CARPETA_LOGS`,
-     `CARPETA_CONFIG`; limpiar `_obtener_usuarios_raw.cache_clear()` y
-     `_logger` en `setUp/tearDown`.
-   - Validaciones: id no numérico, longitud 7–12, nombre vacío/corto/largo,
-     duplicado, eliminar inexistente; `eliminar_usuario` valida longitud
-     igual que `anadir_usuario`.
-   - `es_admin` con/sin `TELEGRAM_ADMIN_ID`.
-   - Decorador con `SimpleNamespace`/fakes y `AsyncMock`:
-     - `CONTROL_ACCESO=S`, usuario autorizado, update con mensaje → llama al
-       handler y registra acceso.
-     - Usuario no autorizado con mensaje → responde rechazo y no llama.
-     - Usuario no autorizado con `callback_query` (y `message=None`) → no
-       lanza `AttributeError`, responde y no llama.
-     - Usuario autorizado con callback → llama al handler.
-     - `CONTROL_ACCESO=N` → pasa siempre.
-
-**Validación:**
-
-```bash
-python -m unittest tests.test_acceso -v
-python -m unittest discover -s tests -v
-```
-
-**Criterio de hecho:** el decorador funciona con ambos tipos de update y
-`handle_callback` no tiene copia manual de la regla.
-
----
-
-## Ronda 7 — Diccionarios en memoria sin fuga (#7)
-
-**Objetivo:** acotar `estados_descarga` y eliminar `url_cache`/`user_sessions`.
-
-**Cambios:**
+### Diccionarios en memoria sin fuga (#7)
 
 1. `app/app.py`:
    - Añadir `creado: time.time()` a cada entrada de `estados_descarga`
@@ -385,21 +273,65 @@ python -m unittest discover -s tests -v
 **Validación:**
 
 ```bash
-python -m unittest tests.test_app -v
+python -m unittest tests.test_gestion_download tests.test_telegram_callback \
+  tests.test_start tests.test_app -v
 python -m unittest discover -s tests -v
 ```
 
-**Criterio de hecho:** ninguna estructura global de Flask o Telegram crece
-sin cota temporal.
+- Inspección: dos `outtmpl` capturados en el test no son iguales.
+- Simulación de dos descargas concurrentes con `YoutubeDL` falso que
+  escriban en el `outtmpl` recibido: ambos archivos coexisten.
+- Prueba con cola: dos descargas simuladas; la primera deja el callback
+  “subiendo” con un evento bloqueado; la segunda debe empezar antes de
+  liberar el evento.
+- Prueba manual de supervisión:
+
+```bash
+cd app
+MODO=ambos TELEGRAM_BOT_TOKEN= timeout 15 python start.py; echo "exit=$?"
+```
+
+Debe terminar en pocos segundos con `exit` distinto de 0 y un log que
+indique que cayó el servicio `telegram` (o el que falle primero por
+dependencias).
+
+**Criterio de hecho:** peticiones simultáneas del mismo título nunca
+comparten archivo destino; docs no prometen una cola global inexistente; el
+callback de Telegram retorna sin esperar la subida y no usa `asyncio.run`
+desde el hilo worker; ningún proceso hijo muere en silencio mientras el padre
+sigue vivo; ninguna estructura global de Flask o Telegram crece sin cota
+temporal.
 
 ---
 
-## Ronda 8 — Estados web, código muerto y posición coherente (#11, #13)
+## Ronda 4 — Acceso, estados y limpieza (#4, #8, #11, #12, #13)
 
-**Objetivo:** quitar estados inalcanzables y unificar cómo se muestra la
-posición en web y Telegram.
+**Objetivo:** corregir la autorización en callbacks, unificar estados y
+posición en web y Telegram, eliminar código muerto y versionar los tests de
+administración.
 
 **Cambios:**
+
+### Decorador de autorización y callback de Telegram (#4)
+
+1. `app/acceso.py::requiere_autorizacion`:
+   - Cambiar `hasattr(update, "message")` por `update.message is not None`.
+   - Cambiar `hasattr(update, "callback_query")` por
+     `update.callback_query is not None`.
+   - Para `chat_id`, usar `getattr(update.effective_chat, "id", None)` si
+     `effective_chat` no es `None`.
+   - Mantener el mismo comportamiento: bloqueado registra y responde; en
+     callback hace `answer()` y `message.reply_text`; permitido registra y
+     llama al handler.
+2. `app/telegram_bot.py::handle_callback`:
+   - Aplicar `@requiere_autorizacion`.
+   - Borrar comprobación manual de `es_usuario_autorizado`,
+     `registrar_intento_bloqueado`, `registrar_acceso_permitido` y el import
+     interno repetido.
+   - Mantener `query.answer()` solo en el camino autorizado (el decorador ya
+     responde al no autorizado).
+
+### Estados web, código muerto y posición coherente (#11, #13)
 
 1. `app/app.py`:
    - `estado_callback_web`: manejar solo `completado` (éxito/error); borrar
@@ -412,6 +344,8 @@ posición en web y Telegram.
    - Quitar imports sin uso (`render_template_string`, `threading`,
      `borrar_archivos`) y variables no usadas en `render_template`
      (`posicion_cola`, `session_id` si la plantilla no las usa).
+   - Mensaje no-AJAX tras POST: si `posicion == 0` procesando;
+     si `> 0`, `Posición: {posicion + 1}` para concordar con la UI.
 2. `app/templates/index.html`:
    - Eliminar la rama JS `avance_cola`.
    - Mostrar posición 1-based: `en_cola` → `Posición en cola: data.posicion + 1`.
@@ -421,39 +355,18 @@ posición en web y Telegram.
      `handle_callback` el mensaje inicial de posición usa también
      `posicion + 1`.
    - Quitar ramas `en_cola`/`descargando` del callback de completado.
-4. `app/app.py` mensaje no-AJAX tras POST: si `posicion == 0` procesando;
-   si `> 0`, `Posición: {posicion + 1}` para concordar con la UI.
-5. Tests:
+4. Tests:
    - `tests/test_app.py`: `/estado_descarga` devuelve `descargando`,
      `en_cola` con posición, `completado` con URL `/descargar?...` y
      `desconocido`; `avance_cola` no existe como estado emitido.
    - Ajustar cualquier test que asuma posición 0-based en mensajes.
 
-**Validación:**
-
-```bash
-python -m unittest tests.test_app -v
-python -m unittest discover -s tests -v
-```
-
-- Revisión manual del HTML: no quedan referencias a `avance_cola` ni
-  variables pasadas sin usar.
-
-**Criterio de hecho:** web y Telegram muestran el mismo número para la misma
-solicitud; no hay ramas de estado inalcanzables.
-
----
-
-## Ronda 9 — Limpieza de código muerto y duplicado (#12)
-
-**Objetivo:** eliminar ruido sin cambiar comportamiento.
-
-**Cambios por archivo:**
+### Limpieza de código muerto y duplicado (#12)
 
 1. `app/telegram_bot.py`:
    - Quitar `normalizar_url`, `user_sessions` (si queda), imports sin uso
      (`es_admin`, `buscar_nombre_por_id`), imports repetidos y doble
-     comprobación de `TOKEN` (coordinar con ronda 5).
+     comprobación de `TOKEN` (coordinar con ronda 3).
 2. `app/admin.py`:
    - Quitar imports sin uso (`re`, `Optional`, `InlineKeyboardButton`,
      `InlineKeyboardMarkup`, `es_control_acceso_activo`),
@@ -473,28 +386,7 @@ solicitud; no hay ramas de estado inalcanzables.
      `threading.Event` al completarse; conservar la cobertura de límite de
      cola y posición.
 
-**Validación:**
-
-```bash
-python -m unittest discover -s tests -v
-python -m compileall -q app tests
-```
-
-- `git diff --stat` debe mostrar reducción neta de líneas.
-- No eliminar manejo de errores ni validaciones existentes (salvo la copia
-  explícita de `admin.py`).
-
-**Criterio de hecho:** suite completa en verde y sin imports/variables
-muertas señaladas en la auditoría.
-
----
-
-## Ronda 10 — Tests de administración versionados (#8)
-
-**Objetivo:** que la lógica de `/admin` tenga tests en `tests/` y desaparezca
-el test local ignorado por Git.
-
-**Cambios:**
+### Tests de administración y acceso versionados (#8)
 
 1. Revisar `app/tests/test_admin_full.py` y portar sus casos útiles a
    `tests/test_admin.py`:
@@ -504,32 +396,61 @@ el test local ignorado por Git.
    - `/admin list`.
    - Todo con `tempfile`, parcheo de rutas de `acceso`, `TELEGRAM_ADMIN_ID`
      y stubs de `telegram` si no está instalado.
-2. `tests/test_acceso.py` completo según ronda 6.
+2. Completar `tests/test_acceso.py`:
+   - `anadir_usuario`/`eliminar_usuario`/`listar_usuarios` con `tempfile` y
+     parcheo de `ARCHIVO_USUARIOS`, `ARCHIVO_LOG`, `CARPETA_LOGS`,
+     `CARPETA_CONFIG`; limpiar `_obtener_usuarios_raw.cache_clear()` y
+     `_logger` en `setUp/tearDown`.
+   - Validaciones: id no numérico, longitud 7–12, nombre vacío/corto/largo,
+     duplicado, eliminar inexistente; `eliminar_usuario` valida longitud
+     igual que `anadir_usuario`.
+   - `es_admin` con/sin `TELEGRAM_ADMIN_ID`.
+   - Decorador con `SimpleNamespace`/fakes y `AsyncMock`:
+     - `CONTROL_ACCESO=S`, usuario autorizado, update con mensaje → llama al
+       handler y registra acceso.
+     - Usuario no autorizado con mensaje → responde rechazo y no llama.
+     - Usuario no autorizado con `callback_query` (y `message=None`) → no
+       lanza `AttributeError`, responde y no llama.
+     - Usuario autorizado con callback → llama al handler.
+     - `CONTROL_ACCESO=N` → pasa siempre.
 3. Borrar `app/tests/` una vez que los casos estén portados y pasen (es
    carpeta ignorada por Git; confirmar antes de borrar).
 
 **Validación:**
 
 ```bash
-python -m unittest tests.test_admin tests.test_acceso -v
+python -m unittest tests.test_acceso tests.test_admin tests.test_app \
+  tests.test_cola_descargas -v
 python -m unittest discover -s tests -v
+python -m compileall -q app tests
 test ! -d app/tests
+grep -rn "/workspace" tests || true
+git diff --stat
 ```
 
-- `python -m unittest discover -s tests` descubre todos los tests nuevos.
-- Nada en `tests/` contiene `/workspace` ni rutas absolutas fijas.
+- Revisión manual del HTML: no quedan referencias a `avance_cola` ni
+  variables pasadas sin usar.
+- `git diff --stat` debe mostrar reducción neta de líneas.
+- No eliminar manejo de errores ni validaciones existentes (salvo la copia
+  explícita de `admin.py`).
+- Nada en `tests/` contiene rutas absolutas fijas.
 
-**Criterio de hecho:** no queda ningún test relevante fuera de Git ni con
-rutas fijas.
+**Criterio de hecho:** el decorador funciona con ambos tipos de update y
+`handle_callback` no tiene copia manual de la regla; web y Telegram muestran
+el mismo número para la misma solicitud; no hay ramas de estado inalcanzables;
+suite completa en verde y sin imports/variables muertas señaladas en la
+auditoría; no queda ningún test relevante fuera de Git ni con rutas fijas.
 
 ---
 
-## Ronda 11 — FFmpeg único del sistema (#10)
+## Ronda 5 — Empaquetado y documentación (#9, #10, #14 parcial, #15)
 
-**Objetivo:** quitar la dependencia duplicada `imageio[ffmpeg]` y usar el
-`ffmpeg` instalado por `apt`.
+**Objetivo:** una sola copia de FFmpeg, configuración Docker limpia sin
+duplicados y documentación coherente con el proyecto real.
 
 **Cambios:**
+
+### FFmpeg único del sistema (#10)
 
 1. `app/Dockerfile`: quitar `'imageio[ffmpeg]'` del `pip install`; mantener
    `apt-get install ffmpeg`.
@@ -545,34 +466,7 @@ rutas fijas.
 5. Comprobar que `import gestion_download` funciona con `yt_dlp` disponible
    y sin `imageio_ffmpeg` instalado.
 
-**Validación:**
-
-```bash
-python -m unittest discover -s tests -v
-python -m compileall -q app tests
-grep -rn "imageio" app tests README.md doc || true
-```
-
-(El grep debe quedar vacío en dependencias; puede quedar texto histórico si
-se decide, pero mejor eliminarlo.)
-
-```bash
-cd app
-docker compose build
-docker compose run --rm downloader_mp3-flask ffmpeg -version
-docker compose run --rm downloader_mp3-flask python -c "import gestion_download, yt_dlp; print('ok')"
-```
-
-**Criterio de hecho:** una sola copia de ffmpeg; tests y build pasan sin
-`imageio`.
-
----
-
-## Ronda 12 — Docker, Compose y plantilla `.env` única (#9, #14 parcial)
-
-**Objetivo:** configuración limpia y sin duplicados.
-
-**Cambios:**
+### Docker, Compose y plantilla `.env` única (#9, #14 parcial)
 
 1. `app/docker-compose.yml`: quitar `version: '3.8'` y el bloque
    `environment` (`FLASK_APP`, `FLASK_ENV`). Mantener volúmenes y puerto.
@@ -586,38 +480,7 @@ docker compose run --rm downloader_mp3-flask python -c "import gestion_download,
 4. Borrar `app/start.sh`.
 5. Dejar constancia en docs de que usuario no-root queda pendiente.
 
-**Validación:**
-
-```bash
-cd app
-docker compose config
-docker compose build
-docker compose up -d
-docker compose logs --tail=50
-# peticiones reales:
-curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:5000/          # 200
-curl -s -o /dev/null -w "%{http_code}\n" -X POST \
-  -d "url=https://example.com/algo&formato=mp3" http://127.0.0.1:5000/   # 400
-curl -s "http://127.0.0.1:5000/estado_descarga?session_id=noexiste"      # desconocido
-curl -s -o /dev/null -w "%{http_code}\n" \
-  "http://127.0.0.1:5000/descargar?archivo=../.env"                      # 404
-docker compose down
-```
-
-- `docker compose config` sin aviso de `version` obsoleta.
-- La app responde y los logs no muestran errores de arranque.
-
-**Criterio de hecho:** un único `.env.example`, Compose sin restos
-obsoletos, `start.sh` eliminado y contenedor arrancando.
-
----
-
-## Ronda 13 — Documentación, ejemplos y cierre (#15)
-
-**Objetivo:** que la documentación describa el proyecto real y dejar el
-estado de la auditoría cerrado.
-
-**Cambios:**
+### Documentación, ejemplos y cierre (#15)
 
 1. `AGENTS.md`: estructura real (`app/`, `tests/`, `doc/`), dos procesos,
    dependencias actuales (`flask`, `yt-dlp`, `python-telegram-bot`,
@@ -634,28 +497,43 @@ estado de la auditoría cerrado.
 5. Opcional: marcar en `doc/pendientes.md` el estado “resuelto” por ronda o
    dejar una nota de cierre.
 
-**Validación final completa:**
+**Validación:**
 
 ```bash
-python -m compileall -q app tests
 python -m unittest discover -s tests -v
-grep -rn "/app" app --include='*.py' || true
+python -m compileall -q app tests
+grep -rn "imageio" app tests README.md doc || true
 cd app && docker compose config
 
 cd app
 docker compose build
+docker compose run --rm downloader_mp3-flask ffmpeg -version
+docker compose run --rm downloader_mp3-flask \
+  python -c "import gestion_download, yt_dlp; print('ok')"
 docker compose up -d
-curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:5000/
-docker compose logs --tail=100
+docker compose logs --tail=50
+# peticiones reales:
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:5000/          # 200
+curl -s -o /dev/null -w "%{http_code}\n" -X POST \
+  -d "url=https://example.com/algo&formato=mp3" http://127.0.0.1:5000/   # 400
+curl -s "http://127.0.0.1:5000/estado_descarga?session_id=noexiste"      # desconocido
+curl -s -o /dev/null -w "%{http_code}\n" \
+  "http://127.0.0.1:5000/descargar?archivo=../.env"                      # 404
 docker compose down
 ```
 
-- Todos los tests en `OK`; el contenedor arranca; no hay secretos ni `.env`
-  versionados; no hay archivos de root nuevos si se ejecutó en sandbox
-  controlado (el usuario no-root queda fuera de alcance).
+- El grep de `imageio` debe quedar vacío en dependencias; puede quedar texto
+  histórico si se decide, pero mejor eliminarlo.
+- `docker compose config` sin aviso de `version` obsoleta.
+- La app responde y los logs no muestran errores de arranque.
+- Todos los tests en `OK`; no hay secretos ni `.env` versionados; no hay
+  archivos de root nuevos si se ejecutó en sandbox controlado (el usuario
+  no-root queda fuera de alcance).
 
-**Criterio de hecho:** documentación coherente con el código y suite +
-smoke test Docker en verde.
+**Criterio de hecho:** una sola copia de ffmpeg; tests y build pasan sin
+`imageio`; un único `.env.example`; Compose sin restos obsoletos; `start.sh`
+eliminado y contenedor arrancando; documentación coherente con el código y
+suite + smoke test Docker en verde.
 
 ---
 
@@ -666,26 +544,26 @@ smoke test Docker en verde.
 | 1 Rutas `/app` | R1 | `test_rutas`, logger fallback, arranque local |
 | 2 URL Telegram | R2 | `test_urls`, rechazo `example.com` |
 | 3 Dos colas / colisiones | R3 | `outtmpl` único, docs actualizadas |
-| 4 Decorador callback | R6 | `test_acceso` con mensaje y callback |
-| 5 Callback bloqueante | R4 | `test_telegram_callback`, cola no bloqueada |
-| 6 Vigilar procesos | R5 | arranque sin token devuelve exit≠0 |
-| 7 Fugas de memoria | R7 | `test_app` purga, sin `url_cache` |
-| 8 Tests acceso/admin | R6 + R10 | `test_acceso`, `test_admin`, sin `app/tests` |
-| 9 Compose/env/Dockerfile | R12 | `docker compose config/build/up` |
-| 10 FFmpeg duplicado | R11 | tests sin stub imageio, build Docker |
-| 11 Código muerto web | R8 | `test_app`, revisión template |
-| 12 Código muerto varios | R9 | suite verde, diff neto negativo |
-| 13 Posición cola | R8 | misma posición web/Telegram |
-| 14 Root/start.sh | R12 | `start.sh` eliminado; root documentado |
-| 15 Docs/ejemplos | R13 | revisión docs + smoke final |
+| 4 Decorador callback | R4 | `test_acceso` con mensaje y callback |
+| 5 Callback bloqueante | R3 | `test_telegram_callback`, cola no bloqueada |
+| 6 Vigilar procesos | R3 | arranque sin token devuelve exit≠0 |
+| 7 Fugas de memoria | R3 | `test_app` purga, sin `url_cache` |
+| 8 Tests acceso/admin | R4 | `test_acceso`, `test_admin`, sin `app/tests` |
+| 9 Compose/env/Dockerfile | R5 | `docker compose config/build/up` |
+| 10 FFmpeg duplicado | R5 | tests sin stub imageio, build Docker |
+| 11 Código muerto web | R4 | `test_app`, revisión template |
+| 12 Código muerto varios | R4 | suite verde, diff neto negativo |
+| 13 Posición cola | R4 | misma posición web/Telegram |
+| 14 Root/start.sh | R5 | `start.sh` eliminado; root documentado |
+| 15 Docs/ejemplos | R5 | revisión docs + smoke final |
 
 ## Orden de ejecución recomendado
 
-`R1 → R2 → R3 → R4 → R5 → R6 → R7 → R8 → R9 → R10 → R11 → R12 → R13`
+`R1 → R2 → R3 → R4 → R5`
 
-Las rondas R1, R2, R4, R6 y R7 son independientes entre sí salvo la base de
-tests; si se paraleliza, mantener el orden anterior para evitar conflictos
-en `telegram_bot.py`, `app.py` y `start.py`.
+R1 y R2 están hechas. Mantener el orden en las restantes porque R3 y R4
+comparten `telegram_bot.py`, `app.py` y `start.py`, y R5 actualiza la
+documentación y el empaquetado al final.
 
 ## Qué queda fuera de este plan
 
