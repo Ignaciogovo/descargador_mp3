@@ -4,8 +4,9 @@ import threading
 from dotenv import load_dotenv
 from gestion_download import download_mp3
 from cola_logs import log_agregar, log_procesar, log_completar, log_obtener_posicion, log_cola_vacia, log_avance_cola
+from rutas import BASE_DIR
 
-load_dotenv()
+load_dotenv(BASE_DIR / '.env')
 
 MAX_COLA = int(os.environ.get('MAX_COLA_DESCARGAS', 50))
 

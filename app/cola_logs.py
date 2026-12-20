@@ -2,17 +2,19 @@ import logging
 import os
 from logging.handlers import TimedRotatingFileHandler
 
+from rutas import LOGS_DIR
+
 
 def setup_logger(name='cola'):
     """Configura un logger que escribe en archivo y consola"""
     
-    log_dir = os.environ.get('LOG_DIR', '/app/logs')
+    log_dir = os.environ.get('LOG_DIR') or str(LOGS_DIR)
     log_file = os.path.join(log_dir, 'cola_descargas.log')
     
     if not os.path.exists(log_dir):
         try:
             os.makedirs(log_dir, exist_ok=True)
-        except:
+        except OSError:
             log_file = '/tmp/cola_descargas.log'
     
     logger = logging.getLogger(name)
@@ -24,13 +26,25 @@ def setup_logger(name='cola'):
             datefmt='%Y-%m-%d %H:%M:%S'
         )
         
-        file_handler = TimedRotatingFileHandler(
-            log_file,
-            when='midnight',
-            interval=1,
-            backupCount=7,
-            encoding='utf-8'
-        )
+        try:
+            file_handler = TimedRotatingFileHandler(
+                log_file,
+                when='midnight',
+                interval=1,
+                backupCount=7,
+                encoding='utf-8'
+            )
+        except OSError:
+            try:
+                file_handler = TimedRotatingFileHandler(
+                    '/tmp/cola_descargas.log',
+                    when='midnight',
+                    interval=1,
+                    backupCount=7,
+                    encoding='utf-8'
+                )
+            except OSError:
+                file_handler = logging.StreamHandler()
         file_handler.setLevel(logging.DEBUG)
         file_handler.setFormatter(formatter)
         

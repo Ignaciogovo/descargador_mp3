@@ -13,7 +13,9 @@ from acceso import requiere_autorizacion, es_usuario_autorizado, registrar_inten
 from admin import admin_command
 from dotenv import load_dotenv
 
-load_dotenv()
+from rutas import BASE_DIR
+
+load_dotenv(BASE_DIR / '.env')
 TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN")
 TELEGRAM_MAX_FILE_SIZE = 50 * 1024 * 1024
 

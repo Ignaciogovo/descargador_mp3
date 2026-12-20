@@ -10,9 +10,11 @@ from pathlib import Path
 from typing import Optional, Callable, Union, Dict, Tuple
 from logging.handlers import TimedRotatingFileHandler
 
+from rutas import CONFIG_DIR, LOGS_DIR
 
-CARPETA_CONFIG = "/app/config"
-CARPETA_LOGS = "/app/logs"
+
+CARPETA_CONFIG = str(CONFIG_DIR)
+CARPETA_LOGS = str(LOGS_DIR)
 ARCHIVO_USUARIOS = os.path.join(CARPETA_CONFIG, "usuarios_autorizados.txt")
 ARCHIVO_LOG = os.path.join(CARPETA_LOGS, "access.log")
 
@@ -29,33 +31,48 @@ def es_control_acceso_activo() -> bool:
 
 
 def _obtener_logger() -> logging.Logger:
-    """Obtiene o crea el logger de acceso."""
+    """Obtiene o crea el logger de acceso, con fallback a /tmp."""
     global _logger
     if _logger is not None:
         return _logger
-    
-    _crear_carpeta_logs()
-    
+
+    formato = logging.Formatter(
+        "%(asctime)s | %(levelname)s | %(message)s",
+        datefmt="%Y-%m-%d %H:%M:%S"
+    )
+
     _logger = logging.getLogger("access_control")
     _logger.setLevel(logging.INFO)
-    
+
     if not _logger.handlers:
-        handler = TimedRotatingFileHandler(
-            ARCHIVO_LOG,
-            when="midnight",
-            interval=1,
-            backupCount=7,
-            encoding="utf-8"
-        )
+        handler = None
+        try:
+            _crear_carpeta_logs()
+            handler = TimedRotatingFileHandler(
+                ARCHIVO_LOG,
+                when="midnight",
+                interval=1,
+                backupCount=7,
+                encoding="utf-8"
+            )
+        except OSError as e:
+            print(f"[ACCESO] Error creando logger en {ARCHIVO_LOG}: {e}")
+            try:
+                handler = TimedRotatingFileHandler(
+                    "/tmp/access.log",
+                    when="midnight",
+                    interval=1,
+                    backupCount=7,
+                    encoding="utf-8"
+                )
+            except OSError as e_fallback:
+                print(f"[ACCESO] Error creando logger en /tmp/access.log: {e_fallback}")
+                handler = logging.StreamHandler()
+
         handler.setLevel(logging.INFO)
-        
-        formato = logging.Formatter(
-            "%(asctime)s | %(levelname)s | %(message)s",
-            datefmt="%Y-%m-%d %H:%M:%S"
-        )
         handler.setFormatter(formato)
         _logger.addHandler(handler)
-    
+
     return _logger
 
 

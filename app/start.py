@@ -6,10 +6,9 @@ import asyncio
 import threading
 import time
 
-os.chdir('/app')
-
+from rutas import BASE_DIR
 from dotenv import load_dotenv
-load_dotenv()
+load_dotenv(BASE_DIR / '.env')
 
 MODO = os.environ.get('MODO', 'ambos').lower()
 
@@ -33,6 +32,7 @@ def proceso_telegram():
     asyncio.run(iniciar_bot())
 
 if __name__ == '__main__':
+    os.chdir(BASE_DIR)
     multiprocessing.set_start_method('spawn', force=True)
     
     print(f"[MAIN] Modo de ejecución: {MODO}")

@@ -7,14 +7,14 @@ from dotenv import load_dotenv
 from gestion_download import download_mp3,borrar_archivos
 from cola_descargas import cola_descargas
 
-load_dotenv()
+from rutas import BASE_DIR, DOWNLOADS_DIR
+
+load_dotenv(BASE_DIR / '.env')
 
 app = Flask(__name__)
 
 estados_descarga = {}
-DIRECTORIO_DESCARGAS = os.path.realpath(
-    os.path.join(os.path.dirname(os.path.abspath(__file__)), 'downloads')
-)
+DIRECTORIO_DESCARGAS = os.path.realpath(DOWNLOADS_DIR)
 FORMATOS_PERMITIDOS = ('mp3', 'mp4')
 HOSTS_YOUTUBE = ('youtube.com', 'youtu.be', 'youtube-nocookie.com')
 
@@ -40,7 +40,7 @@ def ruta_descarga_segura(archivo):
     if not archivo:
         return None
     if not os.path.isabs(archivo):
-        archivo = os.path.join(os.path.dirname(os.path.abspath(__file__)), archivo)
+        archivo = os.path.join(str(BASE_DIR), archivo)
     ruta = os.path.realpath(archivo)
     if os.path.commonpath([ruta, DIRECTORIO_DESCARGAS]) != DIRECTORIO_DESCARGAS:
         return None

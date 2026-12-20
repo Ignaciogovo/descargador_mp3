@@ -4,6 +4,8 @@ import os
 import time
 import re
 
+from rutas import DOWNLOADS_DIR
+
 
 # /*
 # yt_dlp depende de FFmpeg para procesar y manipular archivos multimedia, como extraer audio de un video o convertir formatos
@@ -19,7 +21,7 @@ def borrar_archivos(nombre=None):
         # Tiempo límite (1 hora = 3600 segundos)
         limite_tiempo = tiempo_actual - 7200     
         #Carpeta donde se encuentran las descargas        
-        downloads_dir = "downloads"
+        downloads_dir = str(DOWNLOADS_DIR)
         if os.path.exists(downloads_dir):
             for file in os.listdir(downloads_dir):
                 file_path = os.path.join(downloads_dir, file)
@@ -55,6 +57,7 @@ def download_mp3(url, formato='mp3'):
     # visionos por defecto; reintentar con un cliente fijo evita ese formato.
     intentos = (None, ['visionos'], ['tv_samsung'])
     error_msg = ""
+    DOWNLOADS_DIR.mkdir(parents=True, exist_ok=True)
 
     for player_client in intentos:
         try:
@@ -62,7 +65,7 @@ def download_mp3(url, formato='mp3'):
             yt_opts = {
                 'verbose': True,
                 'noplaylist': True,
-                'outtmpl': 'downloads/%(title)s.%(ext)s'.replace(' ', '_'),
+                'outtmpl': str(DOWNLOADS_DIR / '%(title)s.%(ext)s'),
                 'ffmpeg_location': ffmpeg_path,
                 'http_headers': {
                     'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
