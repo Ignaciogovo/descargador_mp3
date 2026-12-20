@@ -3,6 +3,10 @@
 Estado: auditoría histórica. Los puntos 1–15 quedaron resueltos en las rondas
 1–5 de `doc/rondas.md` (el texto original se conserva como referencia).
 
+**Estado actual (rondas 1–5):** 61 tests OK; sin `/app` literales en el código;
+`start.sh` y `app/tests/` eliminados; build Docker y pruebas reales de
+YouTube/Telegram quedan como validación manual pendiente.
+
 **Qué hace este repo:** aplicación Flask + bot de Telegram que descarga audio (MP3) o vídeo (MP4) de YouTube con yt-dlp. Usa una cola en memoria con un worker por proceso, un panel `/admin` para autorizar usuarios de Telegram y borra descargas a las 2 horas.
 
 **Carga asumida:** un contenedor Docker, uso doméstico con pocos usuarios, descargas secuenciales. No está pensada para muchos usuarios concurrentes ni para varias instancias.
@@ -152,4 +156,4 @@ Estado: auditoría histórica. Los puntos 1–15 quedaron resueltos en las ronda
 
 **Lean:** ~-120 líneas, -1 dependencia (`imageio[ffmpeg]`), -1 `.env.example` duplicado, -1 script (`start.sh`).
 
-**No comprobado:** no se ejecutó `docker-compose build/up` ni descargas reales de YouTube/Telegram; `python -m unittest discover -s tests` pasa 7 tests y falla solo `test_app.py` porque este entorno no tiene Flask instalado; `app/tests/test_admin_full.py` no se ejecutó (ruta fija a `/workspace` y fuera de Git); se leyeron README, `doc/configuracion.md`, `arquitectura.md` y `componentes-codigo.md` parcialmente, no el resto de `doc/`.
+**No comprobado (auditoría inicial):** no se ejecutó `docker-compose build/up` ni descargas reales de YouTube/Telegram; `python -m unittest discover -s tests` pasa 7 tests y falla solo `test_app.py` porque este entorno no tiene Flask instalado; `app/tests/test_admin_full.py` no se ejecutó (ruta fija a `/workspace` y fuera de Git); se leyeron README, `doc/configuracion.md`, `arquitectura.md` y `componentes-codigo.md` parcialmente, no el resto de `doc/`.

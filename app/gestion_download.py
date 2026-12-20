@@ -15,7 +15,7 @@ def borrar_archivos(nombre=None):
     if nombre == None: #-- Se borran los archivos creados después de dos horas
         # Tiempo actual en segundos
         tiempo_actual = time.time()
-        # Tiempo límite (1 hora = 3600 segundos)
+        # Tiempo límite (2 horas = 7200 segundos)
         limite_tiempo = tiempo_actual - 7200     
         #Carpeta donde se encuentran las descargas        
         downloads_dir = str(DOWNLOADS_DIR)
