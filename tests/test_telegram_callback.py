@@ -21,12 +21,6 @@ try:
 except ImportError:
     sys.modules["yt_dlp"] = types.ModuleType("yt_dlp")
 try:
-    import imageio_ffmpeg  # noqa: F401
-except ImportError:
-    _m = types.ModuleType("imageio_ffmpeg")
-    _m.get_ffmpeg_exe = lambda: "ffmpeg"
-    sys.modules["imageio_ffmpeg"] = _m
-try:
     import dotenv  # noqa: F401
 except ImportError:
     _m = types.ModuleType("dotenv")

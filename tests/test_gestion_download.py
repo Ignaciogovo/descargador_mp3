@@ -16,12 +16,6 @@ except ImportError:
     _ytdlp = types.ModuleType("yt_dlp")
     _ytdlp.YoutubeDL = None
     sys.modules["yt_dlp"] = _ytdlp
-try:
-    import imageio_ffmpeg  # noqa: F401
-except ImportError:
-    _m = types.ModuleType("imageio_ffmpeg")
-    _m.get_ffmpeg_exe = lambda: "ffmpeg"
-    sys.modules["imageio_ffmpeg"] = _m
 
 import gestion_download as gd  # noqa: E402
 import rutas  # noqa: E402

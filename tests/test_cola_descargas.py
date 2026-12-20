@@ -1,8 +1,8 @@
 """Pruebas de la cola de descargas (app/cola_descargas.py).
 
 Se ejecutan sin red ni dependencias pesadas: download_mp3 se sustituye por
-una función falsa y, si yt-dlp/imageio/dotenv no están instalados, se
-registran sustitutos mínimos antes de importar el módulo.
+una función falsa y, si yt-dlp/dotenv no están instalados, se registran
+sustitutos mínimos antes de importar el módulo.
 
 Ejecutar desde la raíz del repo:
     python -m unittest discover -s tests -v
@@ -26,12 +26,6 @@ try:
     import yt_dlp  # noqa: F401
 except ImportError:
     sys.modules["yt_dlp"] = types.ModuleType("yt_dlp")
-try:
-    import imageio_ffmpeg  # noqa: F401
-except ImportError:
-    _m = types.ModuleType("imageio_ffmpeg")
-    _m.get_ffmpeg_exe = lambda: "ffmpeg"
-    sys.modules["imageio_ffmpeg"] = _m
 try:
     import dotenv  # noqa: F401
 except ImportError:

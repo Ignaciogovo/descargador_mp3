@@ -1,5 +1,4 @@
 import yt_dlp
-from imageio_ffmpeg import get_ffmpeg_exe 
 import os
 import time
 import re
@@ -8,11 +7,8 @@ import uuid
 from rutas import DOWNLOADS_DIR
 
 
-# /*
-# yt_dlp depende de FFmpeg para procesar y manipular archivos multimedia, como extraer audio de un video o convertir formatos
-# (Se istala un paquete en python [pip install imageio[ffmpeg] ]aunque es mejor por el sistema apt [sudo apt update && sudo apt install ffmpeg])
-# */
-ffmpeg_path = get_ffmpeg_exe()
+# yt-dlp depende de FFmpeg del sistema para procesar archivos multimedia:
+# sudo apt update && sudo apt install ffmpeg
 
 def borrar_archivos(nombre=None):
 
@@ -67,7 +63,6 @@ def download_mp3(url, formato='mp3'):
                 'verbose': True,
                 'noplaylist': True,
                 'outtmpl': str(DOWNLOADS_DIR / f'%(title)s_%(id)s_{token}.%(ext)s'),
-                'ffmpeg_location': ffmpeg_path,
                 'http_headers': {
                     'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
                     'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8',
