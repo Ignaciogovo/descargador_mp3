@@ -38,16 +38,24 @@ cd descargador_mp3/app
 
 ### 2. Configurar variables de entorno
 
+El `docker-compose.yml` actual monta `${HOME}/.secrets/bot_telegram_mp3/.env`
+como `/app/.env`. Para preparar la configuración:
+
 ```bash
-cp config/.env.example .env
+mkdir -p "$HOME/.secrets/bot_telegram_mp3"
+cp config/.env.example "$HOME/.secrets/bot_telegram_mp3/.env"
 ```
 
-Edita el archivo `.env` y añade tu token de Telegram y tu ID como administrador:
+Edita ese `.env` y añade tu token de Telegram y tu ID como administrador:
 
 ```
 TELEGRAM_BOT_TOKEN=tu_token_aqui
+CONTROL_ACCESO=N
 TELEGRAM_ADMIN_ID=tu_id_aqui
 ```
+
+Si ejecutas sin el compose del repo, también puedes copiar
+`config/.env.example` a `app/.env` y ajustar el volumen.
 
 ### 3. Obtener tu ID de Telegram
 
@@ -109,8 +117,9 @@ El administrador puede gestionar usuarios autorizados con los siguientes comando
 
 | Variable | Descripción | Valor por defecto |
 |----------|-------------|-------------------|
-| `TELEGRAM_BOT_TOKEN` | Token del bot de Telegram | (requerido) |
-| `TELEGRAM_ADMIN_ID` | ID del administrador de Telegram | (requerido) |
+| `TELEGRAM_BOT_TOKEN` | Token del bot de Telegram | (requerido si usas Telegram) |
+| `TELEGRAM_ADMIN_ID` | ID del administrador de Telegram | (requerido para `/admin`) |
+| `CONTROL_ACCESO` | `S` activa la lista de usuarios autorizados; `N` la desactiva | `N` |
 | `MODO` | Modo de ejecución: `web`, `telegram` o `ambos` | `ambos` |
 | `MAX_COLA_DESCARGAS` | Máximo de solicitudes activas (en espera + en proceso) | `50` |
 
@@ -118,15 +127,20 @@ El administrador puede gestionar usuarios autorizados con los siguientes comando
 
 Puedes ejecutar solo la web, solo Telegram, o ambos:
 
+Edita `MODO` en el archivo `.env` que monta el contenedor y reinicia:
+
 ```bash
 # Solo web
-MODO=web docker-compose up -d
+MODO=web
+docker-compose up -d --force-recreate
 
 # Solo Telegram
-MODO=telegram docker-compose up -d
+MODO=telegram
+docker-compose up -d --force-recreate
 
 # Ambos (default)
-MODO=ambos docker-compose up -d
+MODO=ambos
+docker-compose up -d --force-recreate
 ```
 
 ### Archivo de usuarios autorizados
