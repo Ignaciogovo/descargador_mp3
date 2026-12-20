@@ -14,6 +14,8 @@ El proyecto usa variables de entorno para la configuración. Se pueden definir e
 |----------|-------------|-------------------|-------------|
 | `MODO` | Qué servicios iniciar | `ambos` | No |
 | `TELEGRAM_BOT_TOKEN` | Token del bot de Telegram | - | Solo si usas Telegram |
+| `TELEGRAM_ADMIN_ID` | ID de Telegram del administrador (`/admin`) | - | Para usar `/admin` |
+| `CONTROL_ACCESO` | `S` activa la lista de usuarios autorizados; `N` la desactiva | `N` | No |
 | `MAX_COLA_DESCARGAS` | Máx. solicitudes activas (en cola + en proceso) | `50` | No |
 
 ### Valores de MODO
@@ -33,7 +35,10 @@ MODO=ambos
 
 ## Archivo .env
 
-Crea un archivo `.env` en la raíz del proyecto (o en la carpeta `app` si ejecutas sin Docker):
+Crea un archivo `.env` en la carpeta `app` si ejecutas sin Docker (el ejemplo
+está en `app/config/.env.example`). Con el `docker-compose.yml` actual, el
+contenedor monta `${HOME}/.secrets/bot_telegram_mp3/.env` como `/app/.env` en
+solo lectura, así que edita ese archivo o cambia la ruta en el volumen:
 
 ```bash
 # Modo de ejecución: web, telegram o ambos
@@ -43,9 +48,16 @@ MODO=ambos
 # Para obtenerlo: busca @BotFather en Telegram
 TELEGRAM_BOT_TOKEN=123456789:ABCdefGHIjklMNOpqrsTUVwxyz
 
+# Control de acceso del bot (S/N) y administrador
+CONTROL_ACCESO=N
+TELEGRAM_ADMIN_ID=123456789
+
 # Máximo de descargas en cola (opcional)
 MAX_COLA_DESCARGAS=50
 ```
+
+La lista de usuarios autorizados, si `CONTROL_ACCESO=S`, vive en
+`app/config/usuarios_autorizados.txt` con formato `id|nombre`.
 
 ---
 
@@ -55,39 +67,47 @@ MAX_COLA_DESCARGAS=50
 
 ```
 descargador_mp3/
-├── app/
-│   ├── app.py
-│   ├── gestion_download.py
-│   ├── cola_descargas.py
-│   ├── telegram_bot.py
-│   ├── start.py
-│   ├── templates/
-│   │   └── index.html
-│   ├── Dockerfile
-│   └── docker-compose.yml
-├── .env                    # Tus configuraciones
-└── downloads/              # Se crea automáticamente
+└── app/
+    ├── app.py
+    ├── gestion_download.py
+    ├── cola_descargas.py
+    ├── telegram_bot.py
+    ├── start.py
+    ├── templates/
+    │   └── index.html
+    ├── Dockerfile
+    ├── docker-compose.yml
+    ├── .env                # Configuración local (o montada desde secrets)
+    ├── config/
+    │   └── usuarios_autorizados.txt
+    └── downloads/          # Se crea automáticamente
 ```
 
 ### docker-compose.yml
+
+El archivo real está en `app/docker-compose.yml` (se ejecuta desde `app/`):
 
 ```yaml
 version: '3.8'
 
 services:
-  descargador:
-    build: ./app
-    container_name: descargador_mp3
+  downloader_mp3-flask:
+    container_name: downloader_mp3
+    build: .
     ports:
       - "5000:5000"
     volumes:
-      - ./downloads:/app/downloads
-      - ./.env:/app/.env
+      - .:/app
+      - ./logs:/app/logs
+      - ${HOME}/.secrets/bot_telegram_mp3/.env:/app/.env:ro
     environment:
-      - MODO=ambos
-      # - TELEGRAM_BOT_TOKEN=tu_token_aqui
-    restart: unless-stopped
+      - FLASK_APP=app.py
+      - FLASK_ENV=development
 ```
+
+`MODO`, `TELEGRAM_BOT_TOKEN`, `CONTROL_ACCESO`, `TELEGRAM_ADMIN_ID` y
+`MAX_COLA_DESCARGAS` se leen desde el `.env` montado, no desde el bloque
+`environment` de Compose.
 
 ### Comandos Docker
 
@@ -111,6 +131,10 @@ docker-compose down
 docker-compose restart
 ```
 
+El `Dockerfile` instala `yt-dlp[default,deno]` sin versión fijada: en cada
+reconstrucción completa (`docker-compose build --no-cache`) se descarga la
+última versión estable disponible en PyPI.
+
 ---
 
 ## Ejecución sin Docker (desarrollo local)
@@ -118,27 +142,27 @@ docker-compose restart
 ### Requisitos
 
 ```bash
-# Python 3.9 o superior
+# Python 3.12 (versión usada en el Dockerfile; 3.9+ debería funcionar)
 python3 --version
 
-# Instalar dependencias
-pip install flask yt-dlp python-telegram-bot python-dotenv imageio[ffmpeg] nest_asyncio
+# Instalar dependencias (yt-dlp con runtime JS deno incluido)
+pip install flask 'imageio[ffmpeg]' 'yt-dlp[default,deno]' python-telegram-bot==20.8 python-dotenv nest-asyncio
 ```
 
 ### Estructura de archivos
 
 ```
 descargador_mp3/
-├── app/
-│   ├── app.py
-│   ├── gestion_download.py
-│   ├── cola_descargas.py
-│   ├── telegram_bot.py
-│   ├── start.py
-│   └── templates/
-│       └── index.html
-├── .env                    # Tus configuraciones
-└── downloads/              # Debe existir
+└── app/
+    ├── app.py
+    ├── gestion_download.py
+    ├── cola_descargas.py
+    ├── telegram_bot.py
+    ├── start.py
+    ├── templates/
+    │   └── index.html
+    ├── .env                # Tus configuraciones
+    └── downloads/          # Debe existir
 ```
 
 ### Crear carpeta de descargas
@@ -217,13 +241,15 @@ El token de Telegram no está definido.
    ```
 3. Reinicia el contenedor
 
-### Error: "No se pudo conectar a YouTube"
+### Error: "No se pudo conectar a YouTube" o "HTTP Error 403"
 
 Problemas de red o YouTube bloqueando la conexión.
 
 **Solución:**
 - Verificar conexión a internet
 - Puede que YouTube esté bloqueando la IP
+- Si el 403 es al descargar el audio, `download_mp3()` reintenta con los
+  clientes `visionos` y `tv_samsung`; si persiste, puede ser un bloqueo de IP
 
 ### Error: "Archivo no encontrado"
 
