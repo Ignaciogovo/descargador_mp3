@@ -1,0 +1,109 @@
+"""Regresiones de gestion_download.py: reintento de 403 con otro cliente."""
+
+import os
+import sys
+import types
+import unittest
+from unittest import mock
+
+sys.path.insert(
+    0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "app")
+)
+
+try:
+    import yt_dlp  # noqa: F401
+except ImportError:
+    _ytdlp = types.ModuleType("yt_dlp")
+    _ytdlp.YoutubeDL = None
+    sys.modules["yt_dlp"] = _ytdlp
+try:
+    import imageio_ffmpeg  # noqa: F401
+except ImportError:
+    _m = types.ModuleType("imageio_ffmpeg")
+    _m.get_ffmpeg_exe = lambda: "ffmpeg"
+    sys.modules["imageio_ffmpeg"] = _m
+
+import gestion_download as gd
+
+if not hasattr(gd.yt_dlp, "YoutubeDL"):
+    gd.yt_dlp.YoutubeDL = None
+
+
+class _YoutubeDLFalso:
+    def __init__(self, opts, resultado):
+        self.opts = opts
+        self.resultado = resultado
+
+    def extract_info(self, url, download=True):
+        if isinstance(self.resultado, Exception):
+            raise self.resultado
+        return self.resultado
+
+    def prepare_filename(self, info_dict):
+        return info_dict["requested_downloads"][0]["filepath"]
+
+
+class TestDescargaReintento(unittest.TestCase):
+    def _info(self, filepath="downloads/video.mp4"):
+        return {"requested_downloads": [{"filepath": filepath}]}
+
+    def test_reintenta_403_con_cliente_visionos(self):
+        opciones = []
+        resultados = [
+            Exception("ERROR: unable to download video data: HTTP Error 403: Forbidden"),
+            self._info(),
+        ]
+
+        def crear_ydl(opts):
+            opciones.append(opts)
+            return _YoutubeDLFalso(opts, resultados[len(opciones) - 1])
+
+        with mock.patch.object(gd.yt_dlp, "YoutubeDL", side_effect=crear_ydl):
+            ruta = gd.download_mp3("https://www.youtube.com/watch?v=x", "mp4")
+
+        self.assertEqual(ruta, "downloads/video.mp4")
+        self.assertEqual(len(opciones), 2)
+        self.assertNotIn("extractor_args", opciones[0])
+        self.assertEqual(
+            opciones[1]["extractor_args"],
+            {"youtube": {"player_client": ["visionos"]}},
+        )
+
+    def test_segundo_403_prueba_tv_samsung(self):
+        opciones = []
+        resultados = [
+            Exception("HTTP Error 403: Forbidden"),
+            Exception("HTTP Error 403: Forbidden"),
+            self._info(),
+        ]
+
+        def crear_ydl(opts):
+            opciones.append(opts)
+            return _YoutubeDLFalso(opts, resultados[len(opciones) - 1])
+
+        with mock.patch.object(gd.yt_dlp, "YoutubeDL", side_effect=crear_ydl):
+            ruta = gd.download_mp3("https://www.youtube.com/watch?v=x", "mp3")
+
+        self.assertEqual(ruta, "downloads/video.mp4")
+        self.assertEqual(len(opciones), 3)
+        self.assertEqual(
+            opciones[2]["extractor_args"],
+            {"youtube": {"player_client": ["tv_samsung"]}},
+        )
+
+    def test_error_que_no_es_403_no_reintenta(self):
+        opciones = []
+
+        def crear_ydl(opts):
+            opciones.append(opts)
+            return _YoutubeDLFalso(opts, Exception("Video unavailable"))
+
+        with mock.patch.object(gd.yt_dlp, "YoutubeDL", side_effect=crear_ydl):
+            resultado = gd.download_mp3("https://www.youtube.com/watch?v=x", "mp3")
+
+        self.assertEqual(len(opciones), 1)
+        self.assertTrue(resultado.startswith("Error:"))
+
+
+if __name__ == "__main__":
+    unittest.main()
