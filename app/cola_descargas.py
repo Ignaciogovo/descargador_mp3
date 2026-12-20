@@ -17,8 +17,6 @@ class SolicitudDescarga:
         self.url = url
         self.formato = formato
         self.callback = callback
-        self.resultado = None
-        self.evento_listo = threading.Event()
         self.estado_callback = None
         self.posicion = None
 
@@ -105,11 +103,6 @@ class ColaDescargas:
 
             log_completar(solicitud.user_id, archivo, self.nombre_cola)
 
-            # Resultado disponible para esperar_resultado() y limpieza del
-            # registro: sin esto, self.solicitudes crecía sin límite.
-            solicitud.resultado = archivo
-            solicitud.evento_listo.set()
-
             if solicitud.estado_callback:
                 try:
                     solicitud.estado_callback("completado", archivo=archivo)
@@ -133,15 +126,5 @@ class ColaDescargas:
                         sol.estado_callback("avance_cola", posicion=sol.posicion)
                     except Exception as e:
                         print(f"[{self.nombre_cola}] Error en estado_callback avance_cola: {e}")
-
-    def esperar_resultado(self, user_id, timeout=600):
-        with self.lock:
-            if user_id not in self.solicitudes:
-                return None
-            solicitud = self.solicitudes[user_id]
-        
-        solicitud.evento_listo.wait(timeout=timeout)
-        return solicitud.resultado
-
 
 cola_descargas = ColaDescargas(nombre_cola="cola")

@@ -132,33 +132,33 @@ class TestColaDescargas(unittest.TestCase):
         self.assertTrue(self.completadas[0][1].startswith("Error:"))
         self.assertEqual(self.completadas[1][1], "downloads/url1.mp3")
 
-    def test_cola_llena_rechaza_y_esperar_resultado(self):
+    def test_cola_llena_rechaza_y_notifica_completado(self):
         cd.MAX_COLA = 2
         bloqueo = threading.Event()
+        completado = threading.Event()
+        completadas = []
 
         def fake_download(url, formato="mp3"):
             bloqueo.wait(timeout=5)
             return f"downloads/{url}.mp3"
 
+        def callback(estado, **kwargs):
+            if estado == "completado":
+                completadas.append(kwargs.get("archivo"))
+                completado.set()
+
         cd.download_mp3 = fake_download
 
-        self.assertEqual(self.cola.agregar("u0", "url0", "mp3"), (True, 0))
+        self.assertEqual(self.cola.agregar("u0", "url0", "mp3", estado_callback=callback), (True, 0))
         self.assertEqual(self.cola.agregar("u1", "url1", "mp3"), (True, 1))
         ok, mensaje = self.cola.agregar("u2", "url2", "mp3")
         self.assertFalse(ok)
         self.assertIn("cola está llena", mensaje)
         self.assertEqual(self.cola.obtener_posicion("u1"), 1)
 
-        resultado = []
-        hilo = threading.Thread(
-            target=lambda: resultado.append(
-                self.cola.esperar_resultado("u0", timeout=5)
-            )
-        )
-        hilo.start()
         bloqueo.set()
-        hilo.join(timeout=5)
-        self.assertEqual(resultado, ["downloads/url0.mp3"])
+        self.assertTrue(completado.wait(timeout=5))
+        self.assertEqual(completadas, ["downloads/url0.mp3"])
         self.assertTrue(esperar_hasta(lambda: self.cola.solicitudes == {}))
 
 
