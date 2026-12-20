@@ -23,7 +23,8 @@ except ImportError:
     _m.get_ffmpeg_exe = lambda: "ffmpeg"
     sys.modules["imageio_ffmpeg"] = _m
 
-import gestion_download as gd
+import gestion_download as gd  # noqa: E402
+import rutas  # noqa: E402
 
 if not hasattr(gd.yt_dlp, "YoutubeDL"):
     gd.yt_dlp.YoutubeDL = None
@@ -90,6 +91,37 @@ class TestDescargaReintento(unittest.TestCase):
             opciones[2]["extractor_args"],
             {"youtube": {"player_client": ["tv_samsung"]}},
         )
+
+    def test_outtmpl_absoluto_bajo_app(self):
+        opciones = []
+
+        def crear_ydl(opts):
+            opciones.append(opts)
+            return _YoutubeDLFalso(opts, self._info())
+        with mock.patch.object(gd.yt_dlp, "YoutubeDL", side_effect=crear_ydl):
+            gd.download_mp3("https://www.youtube.com/watch?v=x", "mp3")
+
+        outtmpl = opciones[0]["outtmpl"]
+        self.assertTrue(os.path.isabs(outtmpl))
+        self.assertEqual(os.path.dirname(outtmpl), str(rutas.DOWNLOADS_DIR))
+
+    def test_borrar_archivos_usa_carpeta_absoluta(self):
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as tmp:
+            archivo_viejo = Path(tmp) / "viejo.mp3"
+            archivo_nuevo = Path(tmp) / "nuevo.mp3"
+            archivo_viejo.write_text("viejo", encoding="utf-8")
+            archivo_nuevo.write_text("nuevo", encoding="utf-8")
+            with mock.patch.object(gd, "DOWNLOADS_DIR", Path(tmp)), \
+                    mock.patch.object(
+                        gd.os.path, "getctime",
+                        side_effect=lambda p: 0 if p.endswith("viejo.mp3") else 9e12,
+                    ):
+                gd.borrar_archivos()
+            self.assertFalse(archivo_viejo.exists())
+            self.assertTrue(archivo_nuevo.exists())
 
     def test_error_que_no_es_403_no_reintenta(self):
         opciones = []
