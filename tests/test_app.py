@@ -88,6 +88,94 @@ class TestAppWeb(unittest.TestCase):
         self.assertNotIn("viejo", web.estados_descarga)
         self.assertIn("reciente", web.estados_descarga)
 
+    def test_estado_descarga_descargando(self):
+        web.estados_descarga["s"] = {
+            "estado": "en_cola",
+            "posicion": 0,
+            "archivo": None,
+            "creado": time.time(),
+        }
+        with mock.patch.object(
+            web.cola_descargas, "obtener_posicion", return_value=0
+        ):
+            r = self.client.get("/estado_descarga?session_id=s")
+        data = r.get_json()
+        self.assertEqual(data["estado"], "descargando")
+        self.assertEqual(data["posicion"], 0)
+
+    def test_estado_descarga_en_cola(self):
+        web.estados_descarga["s"] = {
+            "estado": "en_cola",
+            "posicion": 0,
+            "archivo": None,
+            "creado": time.time(),
+        }
+        with mock.patch.object(
+            web.cola_descargas, "obtener_posicion", return_value=2
+        ):
+            r = self.client.get("/estado_descarga?session_id=s")
+        data = r.get_json()
+        self.assertEqual(data["estado"], "en_cola")
+        self.assertEqual(data["posicion"], 2)
+
+    def test_estado_descarga_completado_con_enlace(self):
+        web.estados_descarga["s"] = {
+            "estado": "en_cola",
+            "posicion": 0,
+            "archivo": None,
+            "creado": time.time(),
+        }
+        web.estado_callback_web("completado", "s", archivo="downloads/video.mp3")
+        r = self.client.get("/estado_descarga?session_id=s")
+        data = r.get_json()
+        self.assertEqual(data["estado"], "completado")
+        self.assertTrue(data["archivo"].startswith("/descargar?archivo="))
+
+    def test_estado_descarga_error_y_desconocido(self):
+        web.estados_descarga["s"] = {
+            "estado": "en_cola",
+            "posicion": 0,
+            "archivo": None,
+            "creado": time.time(),
+        }
+        web.estado_callback_web("completado", "s", archivo="Error: fallo")
+        r = self.client.get("/estado_descarga?session_id=s")
+        data = r.get_json()
+        self.assertEqual(data["estado"], "error")
+        self.assertIn("Error: fallo", data["archivo"])
+
+        with mock.patch.object(
+            web.cola_descargas, "obtener_posicion", return_value=-1
+        ):
+            r = self.client.get("/estado_descarga?session_id=s")
+        self.assertEqual(r.get_json()["estado"], "error")
+
+        r = self.client.get("/estado_descarga?session_id=noexiste")
+        self.assertEqual(r.get_json()["estado"], "desconocido")
+
+    def test_estado_descarga_sin_posicion_es_desconocido(self):
+        web.estados_descarga["s"] = {
+            "estado": "en_cola",
+            "posicion": 0,
+            "archivo": None,
+            "creado": time.time(),
+        }
+        with mock.patch.object(
+            web.cola_descargas, "obtener_posicion", return_value=-1
+        ):
+            r = self.client.get("/estado_descarga?session_id=s")
+        self.assertEqual(r.get_json()["estado"], "desconocido")
+
+    def test_callback_web_ignora_estados_muertos(self):
+        web.estados_descarga["s"] = {
+            "estado": "en_cola",
+            "posicion": 0,
+            "archivo": None,
+            "creado": time.time(),
+        }
+        web.estado_callback_web("avance_cola", "s", posicion=2)
+        self.assertEqual(web.estados_descarga["s"]["estado"], "en_cola")
+
     def test_session_id_unico_y_sin_ip(self):
         headers = {"X-Requested-With": "XMLHttpRequest"}
         data = {"url": "https://www.youtube.com/watch?v=x", "formato": "mp3"}

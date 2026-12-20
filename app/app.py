@@ -1,11 +1,9 @@
-from flask import Flask, request, render_template_string, send_file,render_template, jsonify
+from flask import Flask, request, send_file, render_template, jsonify
 import os
-import threading
 import time
 import uuid
 from urllib.parse import quote
 from dotenv import load_dotenv
-from gestion_download import download_mp3,borrar_archivos
 from cola_descargas import cola_descargas
 from urls import es_url_youtube
 
@@ -57,43 +55,27 @@ def ruta_descarga_segura(archivo):
 
 
 def estado_callback_web(estado, session_id, **kwargs):
-    if session_id in estados_descarga:
-        posicion = kwargs.get('posicion', 0)
-        
-        if estado == "en_cola":
-            estados_descarga[session_id]['estado'] = 'en_cola'
-            estados_descarga[session_id]['posicion'] = posicion
-            estados_descarga[session_id].setdefault('creado', time.time())
-        elif estado == "avance_cola":
-            estados_descarga[session_id]['estado'] = 'avance_cola'
-            estados_descarga[session_id]['posicion'] = posicion
-            estados_descarga[session_id].setdefault('creado', time.time())
-        elif estado == "descargando":
-            estados_descarga[session_id]['estado'] = 'descargando'
-            estados_descarga[session_id]['posicion'] = 0
-            estados_descarga[session_id].setdefault('creado', time.time())
-        elif estado == "completado":
-            archivo = kwargs.get('archivo', '')
-            if archivo and not archivo.startswith("Error:"):
-                estados_descarga[session_id] = {
-                    'estado': 'completado', 
-                    'posicion': 0, 
-                    'archivo': archivo,
-                    'creado': time.time()
-                }
-            else:
-                estados_descarga[session_id] = {
-                    'estado': 'error', 
-                    'posicion': 0, 
-                    'archivo': archivo or 'Error desconocido',
-                    'creado': time.time()
-                }
+    if estado != "completado" or session_id not in estados_descarga:
+        return
+    archivo = kwargs.get('archivo', '')
+    if archivo and not archivo.startswith("Error:"):
+        estados_descarga[session_id] = {
+            'estado': 'completado',
+            'posicion': 0,
+            'archivo': archivo,
+            'creado': time.time()
+        }
+    else:
+        estados_descarga[session_id] = {
+            'estado': 'error',
+            'posicion': 0,
+            'archivo': archivo or 'Error desconocido',
+            'creado': time.time()
+        }
 
 @app.route('/', methods=['GET', 'POST'])
 def formulario():
     mensaje = ""
-    posicion_cola = None
-    session_id = None
 
     if request.method == 'POST':
         _purgar_estados()
@@ -129,7 +111,6 @@ def formulario():
                     return jsonify({'error': posicion})
                 mensaje = posicion
             else:
-                posicion_cola = posicion
                 estados_descarga[session_id]['posicion'] = posicion
                 
                 if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
@@ -138,9 +119,9 @@ def formulario():
                 if posicion == 0:
                     mensaje = "Tu descarga está siendo procesada..."
                 else:
-                    mensaje = f"Tu descarga está en cola. Posición: {posicion}"
+                    mensaje = f"Tu descarga está en cola. Posición: {posicion + 1}"
 
-    return render_template('index.html', mensaje=mensaje, posicion_cola=posicion_cola, session_id=session_id)
+    return render_template('index.html')
 
 @app.route('/estado_descarga')
 def estado_descarga():
@@ -149,16 +130,16 @@ def estado_descarga():
     if session_id and session_id in estados_descarga:
         data = estados_descarga[session_id].copy()
         
-        posicion_real = cola_descargas.obtener_posicion(session_id)
-        
-        if posicion_real == 0 and data['estado'] not in ('completado', 'error'):
-            data['estado'] = 'descargando'
-            data['posicion'] = 1
-        elif posicion_real > 0:
-            data['estado'] = 'en_cola'
-            data['posicion'] = posicion_real
-        elif data['estado'] not in ('completado', 'error'):
-            data['estado'] = 'desconocido'
+        if data['estado'] not in ('completado', 'error'):
+            posicion_real = cola_descargas.obtener_posicion(session_id)
+            if posicion_real > 0:
+                data['estado'] = 'en_cola'
+                data['posicion'] = posicion_real
+            elif posicion_real == 0:
+                data['estado'] = 'descargando'
+                data['posicion'] = 0
+            else:
+                data['estado'] = 'desconocido'
         
         if data['estado'] == 'completado' and data['archivo']:
             data['archivo'] = f"/descargar?archivo={quote(data['archivo'], safe='')}"
