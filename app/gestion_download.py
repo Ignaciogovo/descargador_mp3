@@ -45,12 +45,11 @@ def borrar_archivos(nombre=None):
 def renombrar_archivo(original_path):    
     # Remplazamos todos los simbolos que puedan generar problemas con la ruta
     patron = r'[:*?"<>|~#¬｜ &]'
-    nuevo_path = re.sub(patron, '_', re.sub(r'\|', '_', original_path))
+    nuevo_path = re.sub(patron, '_', original_path)
     
     # Renombrar el archivo
     if original_path != nuevo_path:
         os.rename(original_path, nuevo_path)
-        (f"Renombrado: {original_path} -> {nuevo_path}")
     return(nuevo_path)
 
 def download_mp3(url, formato='mp3'):
@@ -152,22 +151,3 @@ def download_mp3(url, formato='mp3'):
 if __name__ == '__main__':
     print(download_mp3('https://www.youtube.com/watch?v=nBmNcLBaPUE&list=RD3xt8Mp8oWzc&index=2&pp=8AUB','mp3'))
     borrar_archivos()
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
