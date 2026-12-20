@@ -8,3 +8,12 @@ venv/
 __pycache__
 
 usuarios_autorizados.txt
+
+# Skills y configuración local de OpenCode
+.agents/skills/
+.opencode/skills/
+skills-lock.json
+opencode.json
+
+# Pruebas locales no versionadas
+app/tests/
