@@ -102,11 +102,9 @@ async def handle_message(update, context):
     # Obtener el texto
     texto = update.message.text
     
-    # Validar que sea una URL y extraer el video_id
+    # Validar que sea una URL de YouTube y extraer el video_id
     if es_url_valida(texto):
         video_id = extraer_video_id(texto)
-        if video_id:
-            url_cache[f"{user_id}|{video_id}"] = texto
 
         # Mostrar botones para elegir formato
         keyboard = [
@@ -132,25 +130,31 @@ async def handle_message(update, context):
 ### Handler de callbacks (botones)
 
 ```python
+@requiere_autorizacion
 async def handle_callback(update, context):
     """Se ejecuta cuando el usuario hace clic en un botón"""
     query = update.callback_query
     await query.answer()
 
     user_id = update.effective_user.id
-    if not es_usuario_autorizado(user_id):
-        registrar_intento_bloqueado(user_id, query.data)
-        await query.message.reply_text("⛔ No tienes permiso para usar este bot.")
+    data = query.data
+    chat_id = query.message.chat_id
+
+    if "|" not in data:
+        await context.bot.send_message(chat_id=chat_id, text="❌ Solicitud no válida.")
+        return
+    formato, video_id = data.split("|", 1)
+    formato = formato.lower()
+    if formato not in ("mp3", "mp4") or not es_video_id_valido(video_id):
+        await context.bot.send_message(chat_id=chat_id, text="❌ Solicitud no válida.")
         return
 
-    formato, video_id = query.data.split("|", 1)
-    chat_id = query.message.chat_id
     await query.edit_message_reply_markup(reply_markup=None)
+    url = f"https://youtu.be/{video_id}"
 
-    cache_key = f"{user_id}|{video_id}"
-    url = url_cache.pop(cache_key, f"https://youtu.be/{video_id}")
-
-    callback_estado = crear_callback_telegram(user_id, chat_id, context, formato)
+    callback_estado = crear_callback_telegram(
+        user_id, chat_id, context, formato, loop=_bot_loop
+    )
     exito, posicion = cola_descargas.agregar(
         user_id, url, formato, estado_callback=callback_estado
     )
@@ -166,8 +170,10 @@ async def handle_callback(update, context):
     await context.bot.send_message(chat_id=chat_id, text=mensaje)
 ```
 
-El envío del archivo no se hace con un bucle de espera: `crear_callback_telegram()`
-recibe los estados `en_cola`, `avance_cola`, `descargando` y `completado`, y al
+La autorización la aplica `@requiere_autorizacion`, que también funciona con
+`CallbackQuery`. El envío del archivo no bloquea al worker: `crear_callback_telegram()`
+programa la coroutine en el loop del bot con `asyncio.run_coroutine_threadsafe()`
+y retorna inmediatamente. Recibe los estados `avance_cola` y `completado`; al
 terminar envía el audio/vídeo con `context.bot.send_audio()` o `send_video()`.
 Si el fichero supera 50 MB, avisa al usuario y lo borra con `borrar_archivos()`.
 
@@ -187,33 +193,25 @@ Si el fichero supera 50 MB, avisa al usuario y lo borra con `borrar_archivos()`.
 
 ## Código de validación de URL
 
+La validación es compartida entre web y Telegram en `app/urls.py`:
+
 ```python
-import re
-
-URL_PATTERN = re.compile(
-    r'https?://(?:www\.)?(?:youtube\.com/watch\?v=|youtu\.be/|youtube\.com/playlist\?list=)'
-    r'[\w\-]+(?:&[\w=&-]*)?|'
-    r'https?://(?:www\.)?[\w\-]+\.[\w\-]+(?:/[\w\-./?=&#%]*)?',
-    re.IGNORECASE
-)
-
-YOUTUBE_VIDEO_PATTERN = re.compile(r'(?:v=|/)([a-zA-Z0-9_-]{11})')
-
-def es_url_valida(texto):
-    return bool(URL_PATTERN.match(texto.strip()))
+def es_url_youtube(url):
+    """True si es http(s) y el host pertenece a YouTube."""
 
 def extraer_video_id(url):
-    match = YOUTUBE_VIDEO_PATTERN.search(url)
-    return match.group(1) if match else None
+    """Devuelve el id de 11 caracteres o None si no es válido."""
+
+def es_video_id_valido(video_id):
+    """True si el id tiene formato de id de YouTube."""
+
+def es_url_valida(texto):
+    url = texto.strip()
+    return es_url_youtube(url) and extraer_video_id(url) is not None
 ```
 
-El patrón acepta:
-- `https://www.youtube.com/watch?v=xxxxx`
-- `https://youtu.be/xxxxx`
-- `https://youtube.com/playlist?list=xxxxx`
-
-La segunda rama del regex es genérica para URLs con dominio; el flujo de
-descarga está pensado para YouTube, así que conviene enviar solo URLs de YouTube.
+Acepta `youtube.com/watch?v=...`, `youtu.be/...`, `/shorts/...`, `/embed/...`
+y `/live/...`, y rechaza otros dominios y playlists sin vídeo.
 
 ---
 

@@ -72,6 +72,10 @@ descargador_mp3/
     ├── gestion_download.py
     ├── cola_descargas.py
     ├── telegram_bot.py
+    ├── acceso.py
+    ├── admin.py
+    ├── rutas.py
+    ├── urls.py
     ├── start.py
     ├── templates/
     │   └── index.html
@@ -79,6 +83,7 @@ descargador_mp3/
     ├── docker-compose.yml
     ├── .env                # Configuración local (o montada desde secrets)
     ├── config/
+    │   ├── .env.example
     │   └── usuarios_autorizados.txt
     └── downloads/          # Se crea automáticamente
 ```
@@ -88,8 +93,6 @@ descargador_mp3/
 El archivo real está en `app/docker-compose.yml` (se ejecuta desde `app/`):
 
 ```yaml
-version: '3.8'
-
 services:
   downloader_mp3-flask:
     container_name: downloader_mp3
@@ -100,14 +103,14 @@ services:
       - .:/app
       - ./logs:/app/logs
       - ${HOME}/.secrets/bot_telegram_mp3/.env:/app/.env:ro
-    environment:
-      - FLASK_APP=app.py
-      - FLASK_ENV=development
 ```
 
 `MODO`, `TELEGRAM_BOT_TOKEN`, `CONTROL_ACCESO`, `TELEGRAM_ADMIN_ID` y
-`MAX_COLA_DESCARGAS` se leen desde el `.env` montado, no desde el bloque
-`environment` de Compose.
+`MAX_COLA_DESCARGAS` se leen desde el `.env` montado en `/app/.env`.
+Compose ya no declara `version` ni variables `FLASK_APP`/`FLASK_ENV`.
+
+El contenedor se ejecuta como root (pendiente de mejora); `start.py` se
+lanza directamente con `CMD ["python", "start.py"]`.
 
 ### Comandos Docker
 
@@ -145,8 +148,11 @@ reconstrucción completa (`docker-compose build --no-cache`) se descarga la
 # Python 3.12 (versión usada en el Dockerfile; 3.9+ debería funcionar)
 python3 --version
 
-# Instalar dependencias (yt-dlp con runtime JS deno incluido)
-pip install flask 'imageio[ffmpeg]' 'yt-dlp[default,deno]' python-telegram-bot==20.8 python-dotenv nest-asyncio
+# Instalar FFmpeg del sistema (yt-dlp lo busca en PATH)
+sudo apt update && sudo apt install ffmpeg
+
+# Instalar dependencias Python (yt-dlp con runtime JS deno incluido)
+pip install flask 'yt-dlp[default,deno]' python-telegram-bot==20.8 python-dotenv nest-asyncio
 ```
 
 ### Estructura de archivos
@@ -158,17 +164,15 @@ descargador_mp3/
     ├── gestion_download.py
     ├── cola_descargas.py
     ├── telegram_bot.py
+    ├── acceso.py
+    ├── admin.py
+    ├── rutas.py
+    ├── urls.py
     ├── start.py
     ├── templates/
     │   └── index.html
     ├── .env                # Tus configuraciones
-    └── downloads/          # Debe existir
-```
-
-### Crear carpeta de descargas
-
-```bash
-mkdir -p downloads
+    └── downloads/          # Se crea automáticamente al descargar
 ```
 
 ### Ejecutar
@@ -200,14 +204,9 @@ python -c "from app import app; app.run(host='0.0.0.0', port=5000)"
 
 ### Cambiar la carpeta de descargas
 
-Edita `gestion_download.py`:
-
-```python
-# En la función download_mp3()
-yt_opts = {
-    'outtmpl': 'tu_carpeta/%(title)s.%(ext)s',  # Cambia 'tu_carpeta'
-}
-```
+La carpeta se define una sola vez en `app/rutas.py` (`DOWNLOADS_DIR`);
+`app.py`, `gestion_download.py` y el resto de módulos la usan desde ahí.
+Cambia `DOWNLOADS_DIR` en `rutas.py` si necesitas otra ubicación.
 
 ### Cambiar la calidad del MP3
 

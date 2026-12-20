@@ -1,6 +1,7 @@
 # Pendientes — Auditoría del proyecto
 
-Estado: auditoría pendiente de valorar por un desarrollador. No se ha cambiado código todavía.
+Estado: auditoría histórica. Los puntos 1–15 quedaron resueltos en las rondas
+1–5 de `doc/rondas.md` (el texto original se conserva como referencia).
 
 **Qué hace este repo:** aplicación Flask + bot de Telegram que descarga audio (MP3) o vídeo (MP4) de YouTube con yt-dlp. Usa una cola en memoria con un worker por proceso, un panel `/admin` para autorizar usuarios de Telegram y borra descargas a las 2 horas.
 

@@ -4,27 +4,34 @@ This document provides guidelines for agentic coding agents operating in this re
 
 ## Project Overview
 
-This is a Flask-based MP3/MP4 video downloader application using yt-dlp. The application runs in Docker and provides a web interface for downloading audio and video from various sources.
+Flask + Telegram bot application that downloads YouTube audio/video (MP3/MP4) with yt-dlp. It runs in Docker (or locally) with two independent processes (Flask and Telegram), a download queue per process, an in-memory download state, an `/admin` panel for Telegram access control, and automatic cleanup of downloads after 2 hours. Only YouTube URLs are accepted.
 
 ## Project Structure
 
 ```
 /workspace/descargador_mp3/
 ├── app/
-│   ├── app.py              # Flask web application
-│   ├── gestion_download.py # Download logic with yt-dlp
+│   ├── start.py            # Entry point: launches Flask/Telegram processes and cleanup
+│   ├── app.py              # Flask web application and /estado_descarga, /descargar
+│   ├── telegram_bot.py     # Telegram bot handlers and status callbacks
+│   ├── cola_descargas.py   # Per-process download queue and worker
+│   ├── cola_logs.py        # Queue logging
+│   ├── gestion_download.py # yt-dlp download logic and cleanup
+│   ├── acceso.py           # Access control, authorized users, auth decorator
+│   ├── admin.py            # /admin commands for user management
+│   ├── rutas.py            # Base paths shared by all modules
+│   ├── urls.py             # Shared YouTube URL validation and video_id extraction
 │   ├── templates/
-│   │   └── index.html     # Web interface template
-│   ├── Dockerfile         # Docker image definition
-│   └── docker-compose.yml # Docker Compose configuration
-├── tests/
-│   ├── __init__.py
-│   └── test_gestion_download.py # Unit tests
-├── varios/
-│   └── imagenes/          # Documentation images
+│   │   └── index.html      # Web interface template
+│   ├── Dockerfile          # Docker image definition
+│   ├── docker-compose.yml  # Docker Compose configuration
+│   └── config/.env.example # Single environment template
+├── tests/                  # unittest suite (runs with or without optional stubs)
+├── doc/                    # Technical documentation and round plans
+├── varios/                 # Documentation images
 ├── LICENSE
 ├── README.md
-└── AGENTS.md              # Agent coding guidelines
+└── AGENTS.md               # Agent coding guidelines
 ```
 
 ## Build, Run, and Development Commands
@@ -51,36 +58,40 @@ docker-compose down
 ### Local Development (without Docker)
 
 ```bash
-# Install dependencies
-pip install flask imageio[ffmpeg] yt_dlp
+# System dependency: FFmpeg (used by yt-dlp via PATH)
+sudo apt update && sudo apt install ffmpeg
 
-# Run the Flask application
+# Python dependencies
+pip install flask 'yt-dlp[default,deno]' python-telegram-bot==20.8 python-dotenv nest-asyncio
+
+# Run all services configured by MODO (web, telegram or ambos)
 cd app
-python app.py
+python start.py
+
+# Or run only the web server
+cd app
+python -c "from app import app; app.run(host='0.0.0.0', port=5000)"
 
 # The app runs on http://127.0.0.1:5000
 ```
 
 ### Testing
 
-This project uses pytest for testing:
+Tests use the standard library `unittest` and run from the repository root:
 
 ```bash
-# Install test dependencies
-pip install pytest
-
 # Run all tests
-pytest
+python -m unittest discover -s tests -v
 
 # Run a single test file
-pytest tests/test_gestion_download.py
+python -m unittest tests.test_gestion_download -v
 
-# Run a single test function
-pytest tests/test_gestion_download.py::TestDownloadMp3::test_download_mp3_exitoso
-
-# Run with verbose output
-pytest -v
+# Run a single test case
+python -m unittest tests.test_gestion_download.TestDescargaReintento.test_reintenta_403_con_cliente_visionos -v
 ```
+
+If Flask/yt-dlp/dotenv/Telegram are not installed, some tests register minimal
+stubs; `tests/test_app.py` requires Flask (or run the suite in the Docker image).
 
 ### Linting
 
@@ -111,7 +122,7 @@ ruff format .
 
 ### Python Version
 
-- Target Python 3.9+ (as specified in Dockerfile)
+- Target Python 3.12 (as specified in Dockerfile; 3.9+ should work)
 - Use f-strings for string formatting (Python 3.6+)
 
 ### Imports
@@ -226,7 +237,7 @@ def download_mp3(url: str, formato: str = 'mp3') -> str:
 
 ### Docker Best Practices
 
-- Use specific base image tags (e.g., `python:3.9-slim`, not `python:latest`)
+- Use specific base image tags (e.g., `python:3.12-slim`, not `python:latest`)
 - Use `--no-cache-dir` with pip to reduce image size
 - Order Dockerfile instructions from least to most frequently changed
 - Use multi-stage builds for production images
@@ -266,7 +277,10 @@ def download_mp3(url: str, formato: str = 'mp3') -> str:
 
 - **flask**: Web framework
 - **yt-dlp**: Video downloading
-- **imageio[ffmpeg]**: FFmpeg wrapper for media processing
+- **python-telegram-bot**: Telegram bot
+- **python-dotenv**: `.env` loading
+- **nest-asyncio**: Async loop compatibility for the Telegram process
+- **ffmpeg** (system package via `apt`): media processing; no Python wrapper needed
 
 ## Contact
 

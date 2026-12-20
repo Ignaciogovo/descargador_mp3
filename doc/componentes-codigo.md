@@ -94,9 +94,10 @@ def descargar():
 ```python
 estados_descarga = {
     "web_0fac961c2cf14365ba21073afeb401e8": {
-        "estado": "completado",  # en_cola | avance_cola | descargando | completado | error
+        "estado": "completado",  # en_cola | completado | error (descargando/en_cola se derivan de la cola)
         "posicion": 0,
-        "archivo": "downloads/cancion.mp3"
+        "archivo": "downloads/cancion.mp3",
+        "creado": 1700000000.0
     }
 }
 ```
@@ -105,24 +106,20 @@ estados_descarga = {
 
 ```python
 def estado_callback_web(estado, session_id, **kwargs):
-    """Se llama cuando cambia el estado de descarga"""
-    if session_id not in estados_descarga:
+    """Solo guarda el resultado final; la posición se consulta a la cola."""
+    if estado != "completado" or session_id not in estados_descarga:
         return
-    if estado == "en_cola":
-        estados_descarga[session_id]['estado'] = 'en_cola'
-        estados_descarga[session_id]['posicion'] = kwargs.get('posicion', 0)
-    elif estado == "avance_cola":
-        estados_descarga[session_id]['estado'] = 'avance_cola'
-        estados_descarga[session_id]['posicion'] = kwargs.get('posicion', 0)
-    elif estado == "descargando":
-        estados_descarga[session_id]['estado'] = 'descargando'
-        estados_descarga[session_id]['posicion'] = 0
-    elif estado == "completado":
-        archivo = kwargs.get('archivo', '')
-        if archivo and not archivo.startswith("Error:"):
-            estados_descarga[session_id] = {
-                'estado': 'completado', 'posicion': 0, 'archivo': archivo
-            }
+    archivo = kwargs.get('archivo', '')
+    if archivo and not archivo.startswith("Error:"):
+        estados_descarga[session_id] = {
+            'estado': 'completado', 'posicion': 0,
+            'archivo': archivo, 'creado': time.time()
+        }
+    else:
+        estados_descarga[session_id] = {
+            'estado': 'error', 'posicion': 0,
+            'archivo': archivo or 'Error desconocido', 'creado': time.time()
+        }
         else:
             estados_descarga[session_id] = {
                 'estado': 'error', 'posicion': 0,
@@ -184,7 +181,6 @@ La posición de una solicitud es el número de solicitudes que tiene delante
 | `agregar(user_id, url, formato, callback=None, estado_callback=None)` | Añade una descarga a la cola y devuelve `(exito, posicion)` |
 | `obtener_posicion(user_id)` | Dice en qué posición está, o `-1` si no existe |
 | `_worker()` | El hilo que procesa las descargas de una en una |
-| `esperar_resultado(user_id, timeout=600)` | Espera a que termine una descarga específica |
 
 ### Cómo funciona el worker
 
@@ -204,9 +200,6 @@ def _worker(self):
             archivo = download_mp3(solicitud.url, solicitud.formato)
         except Exception as e:
             archivo = f"Error: {e}"
-
-        solicitud.resultado = archivo
-        solicitud.evento_listo.set()
 
         if solicitud.estado_callback:
             solicitud.estado_callback("completado", archivo=archivo)
@@ -262,8 +255,7 @@ def download_mp3(url, formato='mp3'):
             yt_opts = {
                 'verbose': True,
                 'noplaylist': True,
-                'outtmpl': 'downloads/%(title)s.%(ext)s',
-                'ffmpeg_location': ffmpeg_path,
+                'outtmpl': str(DOWNLOADS_DIR / f'%(title)s_%(id)s_{token}.%(ext)s'),
                 'extractor_retries': 3,
                 'fragment_retries': 3,
             }
@@ -376,9 +368,11 @@ Usuario hace clic
        ↓
 Bot comprueba autorización y agrega a cola con estado_callback
        ↓
-La cola notifica en_cola / avance_cola / completado
+La cola notifica avance_cola / completado
        ↓
-El callback envía mensajes y, al terminar, el archivo
+El callback programa el envío en el loop del bot (no bloquea al worker)
+       ↓
+Al terminar, envía el archivo o el error
 ```
 
 ### Handlers
@@ -386,14 +380,16 @@ El callback envía mensajes y, al terminar, el archivo
 ```python
 @requiere_autorizacion
 async def handle_message(update, context):
-    """Valida la URL y muestra botones de formato"""
-    # Extrae video_id y guarda la URL original en url_cache
+    """Valida la URL de YouTube y muestra botones de formato"""
+    # Valida con urls.es_url_youtube() y extrae video_id con extraer_video_id()
 
+@requiere_autorizacion
 async def handle_callback(update, context):
     """Se ejecuta cuando el usuario hace clic en un botón"""
-    # Comprueba es_usuario_autorizado()
-    # Recupera la URL de url_cache y agrega a cola
-    # Usa crear_callback_telegram() como estado_callback
+    # El decorador comprueba autorización
+    # Valida formato y video_id; usa https://youtu.be/<video_id>
+    # Usa crear_callback_telegram(..., loop=_bot_loop) como estado_callback
+    # Programa el envío con asyncio.run_coroutine_threadsafe()
     # Envía el archivo si no supera 50 MB
 ```
 
@@ -481,7 +477,7 @@ function verificarEstado() {
             sessionId = "";
         } else if (data.estado === 'error') {
             mostrarError(data.archivo || 'Error desconocido');
-        } else if (data.estado === 'descargando' || data.estado === 'avance_cola') {
+        } else if (data.estado === 'descargando') {
             setTimeout(verificarEstado, 3000);
         } else if (data.estado === 'en_cola') {
             setTimeout(verificarEstado, 5000);
@@ -499,11 +495,13 @@ function verificarEstado() {
 
 | Archivo | Función principal |
 |---------|------------------|
-| `start.py` | Iniciar servicios (Flask, Telegram, limpieza) |
+| `start.py` | Iniciar servicios (Flask, Telegram, limpieza) y vigilar procesos |
 | `app.py` | Servidor web y API REST |
-| `cola_descargas.py` | Gestionar cola de descargas (threading) |
-| `gestion_download.py` | Descargar videos con yt-dlp |
-| `telegram_bot.py` | Bot de Telegram |
+| `cola_descargas.py` | Gestionar cola de descargas por proceso (threading) |
+| `gestion_download.py` | Descargar videos con yt-dlp (FFmpeg del sistema) |
+| `telegram_bot.py` | Bot de Telegram y callbacks no bloqueantes |
+| `acceso.py` / `admin.py` | Control de acceso y administración de usuarios |
+| `rutas.py` / `urls.py` | Rutas base y validación compartida de URLs |
 | `index.html` | Interfaz web con AJAX y polling |
 
 ---

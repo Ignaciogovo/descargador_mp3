@@ -4,8 +4,9 @@ Plan derivado de `doc/pendientes.md`, contrastado con el código actual.
 Cada ronda es pequeña, independiente en lo posible y tiene su propia
 validación. No se modifica código ni se crean ramas sin autorización.
 
-Las rondas 1, 2, 3 y 4 ya están hechas. La ronda 5 cierra empaquetado y
-documentación.
+Las rondas 1–5 están hechas. La auditoría de `doc/pendientes.md` queda
+cerrada; el build Docker quedó pendiente de validar en un entorno con acceso
+a los repositorios apt (en el sandbox de ejecución dieron 403).
 
 ## Decisiones por defecto
 
@@ -443,7 +444,7 @@ auditoría; no queda ningún test relevante fuera de Git ni con rutas fijas.
 
 ---
 
-## Ronda 5 — Empaquetado y documentación (#9, #10, #14 parcial, #15)
+## Ronda 5 — Empaquetado y documentación (#9, #10, #14 parcial, #15) — HECHA
 
 **Objetivo:** una sola copia de FFmpeg, configuración Docker limpia sin
 duplicados y documentación coherente con el proyecto real.
@@ -561,9 +562,9 @@ suite + smoke test Docker en verde.
 
 `R1 → R2 → R3 → R4 → R5`
 
-R1 y R2 están hechas. Mantener el orden en las restantes porque R3 y R4
-comparten `telegram_bot.py`, `app.py` y `start.py`, y R5 actualiza la
-documentación y el empaquetado al final.
+R1–R5 completadas en orden. La suite de tests (61 tests) pasa en el entorno
+de validación local; el build Docker queda pendiente de un entorno con red
+para `apt`.
 
 ## Qué queda fuera de este plan
 

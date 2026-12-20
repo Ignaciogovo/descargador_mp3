@@ -126,14 +126,9 @@ function verificarEstado() {
             document.getElementById('loading').querySelector('p:last-of-type').textContent = 'Descargando...';
             setTimeout(verificarEstado, 3000);
         }
-        else if (data.estado === 'avance_cola') {
-            document.getElementById('loading').querySelector('p:last-of-type').textContent =
-                'Tu descarga ha avanzado. Nueva posición: ' + data.posicion;
-            setTimeout(verificarEstado, 3000);
-        }
         else if (data.estado === 'en_cola') {
             document.getElementById('loading').querySelector('p:last-of-type').textContent =
-                'Posición en cola: ' + data.posicion;
+                'Posición en cola: ' + (data.posicion + 1);
             setTimeout(verificarEstado, 5000);
         }
         else {

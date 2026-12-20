@@ -137,10 +137,10 @@ JavaScript recibe el `session_id` y comienza a preguntar cada 2-3 segundos:
 
 ```
 Navegador: ¿Ya terminó?
-Servidor: {"estado": "descargando", "posicion": 1, "archivo": null}
+Servidor: {"estado": "descargando", "posicion": 0, "archivo": null}
 
 Navegador: ¿Ya terminó? (3 seg)
-Servidor: {"estado": "avance_cola", "posicion": 0, "archivo": null}
+Servidor: {"estado": "en_cola", "posicion": 1, "archivo": null}
 
 Navegador: ¿Ya terminó? (3 seg)
 Servidor: {"estado": "completado", "archivo": "/descargar?archivo=%2Fapp%2Fdownloads%2Fcancion.mp3"}

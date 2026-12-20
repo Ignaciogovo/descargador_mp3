@@ -90,12 +90,14 @@ Maneja la **interfaz web** y la **API**:
 | `/descargar` | GET | Envía archivo para descargar |
 
 **Estados posibles de una descarga:**
-- `en_cola` - Esperando su turno
-- `avance_cola` - Ha avanzado de posición en la cola
+- `en_cola` - Esperando su turno (posición derivada de la cola)
 - `descargando` - Descargando el archivo
 - `completado` - Terminó exitosamente
 - `error` - Falló algo
-- `desconocido` - La sesión no existe o ya no está activa
+- `desconocido` - La sesión no existe, ya no está activa o caducó
+
+`avance_cola` es un estado interno que la cola envía a los callbacks; la web
+deriva `en_cola`/`descargando` consultando la posición real.
 
 ### 3. cola_descargas.py - Sistema de Cola
 
