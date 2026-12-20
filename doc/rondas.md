@@ -4,8 +4,8 @@ Plan derivado de `doc/pendientes.md`, contrastado con el código actual.
 Cada ronda es pequeña, independiente en lo posible y tiene su propia
 validación. No se modifica código ni se crean ramas sin autorización.
 
-Las rondas 1, 2 y 3 ya están hechas. Las rondas 4–5 comprimen los pendientes
-restantes de la auditoría.
+Las rondas 1, 2, 3 y 4 ya están hechas. La ronda 5 cierra empaquetado y
+documentación.
 
 ## Decisiones por defecto
 
@@ -304,7 +304,7 @@ temporal.
 
 ---
 
-## Ronda 4 — Acceso, estados y limpieza (#4, #8, #11, #12, #13)
+## Ronda 4 — Acceso, estados y limpieza (#4, #8, #11, #12, #13) — HECHA
 
 **Objetivo:** corregir la autorización en callbacks, unificar estados y
 posición en web y Telegram, eliminar código muerto y versionar los tests de
