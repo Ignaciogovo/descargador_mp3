@@ -109,7 +109,12 @@ Usuario 3 → cola.agregar() → [Solicitud #3] ─┘     a la vez
 
 Características:
 - Usa `queue.Queue` de Python (seguro para hilos)
-- Solo hay UN worker procesando a la vez
+- Cada proceso tiene su propia cola y su propio worker: un worker procesa
+  una descarga a la vez dentro de su proceso
+- En `MODO=ambos`, Flask y Telegram tienen colas independientes, por lo que
+  el límite efectivo es `2 × MAX_COLA_DESCARGAS`
+- Cada descarga usa un nombre de archivo único por petición para evitar
+  colisiones entre workers
 - Notifica al cliente cuando cambia el estado
 
 ### 4. gestion_download.py - Descargador
@@ -184,7 +189,7 @@ Bot conversacional:
 
 ```python
 # En cola_descargas.py
-cola_descargas = ColaDescargas()  # Instancia única
+cola_descargas = ColaDescargas()  # Una instancia por proceso
 
 # En otros archivos
 from cola_descargas import cola_descargas  # Reutiliza la misma instancia

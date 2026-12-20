@@ -121,7 +121,7 @@ El administrador puede gestionar usuarios autorizados con los siguientes comando
 | `TELEGRAM_ADMIN_ID` | ID del administrador de Telegram | (requerido para `/admin`) |
 | `CONTROL_ACCESO` | `S` activa la lista de usuarios autorizados; `N` la desactiva | `N` |
 | `MODO` | Modo de ejecución: `web`, `telegram` o `ambos` | `ambos` |
-| `MAX_COLA_DESCARGAS` | Máximo de solicitudes activas (en espera + en proceso) | `50` |
+| `MAX_COLA_DESCARGAS` | Máximo de solicitudes activas por proceso (en espera + en proceso). En `MODO=ambos` el límite efectivo es `2 × MAX_COLA_DESCARGAS` | `50` |
 
 ### Modo de ejecución
 

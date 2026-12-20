@@ -3,6 +3,7 @@ from imageio_ffmpeg import get_ffmpeg_exe
 import os
 import time
 import re
+import uuid
 
 from rutas import DOWNLOADS_DIR
 
@@ -57,6 +58,7 @@ def download_mp3(url, formato='mp3'):
     # visionos por defecto; reintentar con un cliente fijo evita ese formato.
     intentos = (None, ['visionos'], ['tv_samsung'])
     error_msg = ""
+    token = uuid.uuid4().hex[:8]
     DOWNLOADS_DIR.mkdir(parents=True, exist_ok=True)
 
     for player_client in intentos:
@@ -65,7 +67,7 @@ def download_mp3(url, formato='mp3'):
             yt_opts = {
                 'verbose': True,
                 'noplaylist': True,
-                'outtmpl': str(DOWNLOADS_DIR / '%(title)s.%(ext)s'),
+                'outtmpl': str(DOWNLOADS_DIR / f'%(title)s_%(id)s_{token}.%(ext)s'),
                 'ffmpeg_location': ffmpeg_path,
                 'http_headers': {
                     'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',

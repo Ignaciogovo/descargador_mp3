@@ -16,7 +16,7 @@ El proyecto usa variables de entorno para la configuración. Se pueden definir e
 | `TELEGRAM_BOT_TOKEN` | Token del bot de Telegram | - | Solo si usas Telegram |
 | `TELEGRAM_ADMIN_ID` | ID de Telegram del administrador (`/admin`) | - | Para usar `/admin` |
 | `CONTROL_ACCESO` | `S` activa la lista de usuarios autorizados; `N` la desactiva | `N` | No |
-| `MAX_COLA_DESCARGAS` | Máx. solicitudes activas (en cola + en proceso) | `50` | No |
+| `MAX_COLA_DESCARGAS` | Máx. solicitudes activas por proceso (en cola + en proceso). En `MODO=ambos` el límite efectivo es `2 × MAX_COLA_DESCARGAS` | `50` | No |
 
 ### Valores de MODO
 
@@ -224,6 +224,9 @@ Edita `.env`:
 ```bash
 MAX_COLA_DESCARGAS=100
 ```
+
+En `MODO=ambos` cada proceso (web y Telegram) tiene su propia cola, por lo
+que el límite efectivo es el doble del valor configurado.
 
 ---
 

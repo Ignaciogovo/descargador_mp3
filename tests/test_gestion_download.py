@@ -92,7 +92,7 @@ class TestDescargaReintento(unittest.TestCase):
             {"youtube": {"player_client": ["tv_samsung"]}},
         )
 
-    def test_outtmpl_absoluto_bajo_app(self):
+    def test_outtmpl_absoluto_y_unico_por_peticion(self):
         opciones = []
 
         def crear_ydl(opts):
@@ -100,10 +100,14 @@ class TestDescargaReintento(unittest.TestCase):
             return _YoutubeDLFalso(opts, self._info())
         with mock.patch.object(gd.yt_dlp, "YoutubeDL", side_effect=crear_ydl):
             gd.download_mp3("https://www.youtube.com/watch?v=x", "mp3")
+            gd.download_mp3("https://www.youtube.com/watch?v=x", "mp3")
 
-        outtmpl = opciones[0]["outtmpl"]
-        self.assertTrue(os.path.isabs(outtmpl))
-        self.assertEqual(os.path.dirname(outtmpl), str(rutas.DOWNLOADS_DIR))
+        outtmpl_1 = opciones[0]["outtmpl"]
+        outtmpl_2 = opciones[1]["outtmpl"]
+        self.assertTrue(os.path.isabs(outtmpl_1))
+        self.assertEqual(os.path.dirname(outtmpl_1), str(rutas.DOWNLOADS_DIR))
+        self.assertIn("%(id)s", outtmpl_1)
+        self.assertNotEqual(outtmpl_1, outtmpl_2)
 
     def test_borrar_archivos_usa_carpeta_absoluta(self):
         import tempfile

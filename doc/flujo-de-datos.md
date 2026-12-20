@@ -115,6 +115,11 @@ archivo = download_mp3(solicitud.url, solicitud.formato)
 solicitud.estado_callback("completado", archivo=archivo)
 ```
 
+Cada proceso (Flask o Telegram) tiene su propia cola y su propio worker. En
+`MODO=ambos` puede haber hasta dos descargas simultáneas (una por proceso) y
+el límite total de solicitudes activas es `2 × MAX_COLA_DESCARGAS`. Cada
+descarga usa un nombre de archivo único por petición para evitar colisiones.
+
 ### Paso 7: Flask responde al navegador
 
 Flask devuelve un JSON al navegador:
