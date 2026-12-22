@@ -1,7 +1,11 @@
 services:
   downloader_mp3-flask:
     container_name: downloader_mp3
-    build: .
+    image: descargador_mp3:${APP_VERSION:-latest}
+    build:
+      context: .
+      args:
+        APP_VERSION: ${APP_VERSION:-dev}
     ports:
       - "127.0.0.1:5000:5000"
     volumes:

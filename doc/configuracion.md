@@ -106,7 +106,11 @@ El archivo real está en la raíz del repositorio (se ejecuta desde la raíz):
 services:
   downloader_mp3-flask:
     container_name: downloader_mp3
-    build: .
+    image: descargador_mp3:${APP_VERSION:-latest}
+    build:
+      context: .
+      args:
+        APP_VERSION: ${APP_VERSION:-dev}
     ports:
       - "127.0.0.1:5000:5000"
     volumes:
@@ -125,8 +129,8 @@ lanza directamente con `CMD ["python", "start.py"]`.
 ### Comandos Docker
 
 ```bash
-# Construir la imagen
-docker compose build
+# Construir la imagen con la versión de VERSION
+APP_VERSION="$(cat VERSION)" docker compose build
 
 # Iniciar el contenedor
 docker compose up
@@ -143,6 +147,12 @@ docker compose down
 # Reiniciar
 docker compose restart
 ```
+
+La versión se define en el archivo `VERSION` de la raíz. Al construir con
+`APP_VERSION="$(cat VERSION)"`, la imagen queda como `descargador_mp3:1.3.0`
+(con `latest` como alias si se usa el compose sin variable) y lleva la etiqueta
+`org.opencontainers.image.version`. El histórico de cambios está en
+[CHANGELOG.md](../CHANGELOG.md).
 
 El `Dockerfile` instala las dependencias desde `requirements.txt` (en la raíz),
 con versiones fijadas (incluido `yt-dlp[default,deno]`). Para actualizar, cambia

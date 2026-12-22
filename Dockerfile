@@ -1,5 +1,7 @@
 FROM python:3.12-slim
+ARG APP_VERSION=dev
 LABEL org.opencontainers.image.authors="IgnacioGovantes <ignaciogovo@gmail.com>"
+LABEL org.opencontainers.image.version="${APP_VERSION}"
 
 WORKDIR /app
 
@@ -11,6 +13,7 @@ COPY requirements.txt /app/requirements.txt
 
 RUN pip install --no-cache-dir -r requirements.txt
 
+COPY VERSION /VERSION
 COPY app/ /app
 
 EXPOSE 5000

@@ -67,8 +67,17 @@ Habla con [@userinfobot](https://t.me/userinfobot) en Telegram para obtener tu I
 
 ### 4. Construir y ejecutar
 
+La versión de la imagen se toma del archivo `VERSION` de la raíz:
+
 ```bash
-docker compose up -d
+APP_VERSION="$(cat VERSION)" docker compose up -d --build
+```
+
+La imagen queda etiquetada como `descargador_mp3:1.3.0` (la versión actual de
+`VERSION`). Comprueba que está arrancado:
+
+```bash
+docker compose ps
 ```
 
 ---
@@ -128,6 +137,9 @@ Edita `MODO` en ese `.env` y reinicia con `docker compose up -d --force-recreate
 La lista de usuarios autorizados está en `app/config/usuarios_autorizados.txt`
 (formato `id|nombre`).
 
+La versión se define en `VERSION` y se inyecta en la imagen al construirla; el
+histórico de cambios está en [CHANGELOG.md](CHANGELOG.md).
+
 Detalle completo en [doc/configuracion.md](doc/configuracion.md).
 
 ---
@@ -146,6 +158,19 @@ Los logs se mantienen automáticamente durante 7 días.
 ---
 
 ## Mantenimiento
+
+### Actualizar o volver a una versión
+
+```bash
+docker compose down
+git fetch --tags
+git checkout v1.3.0          # o la versión deseada
+APP_VERSION="$(cat VERSION)" docker compose up -d --build
+```
+
+Cada release está etiquetada en Git (`vX.Y.Z`); los cambios de cada versión
+están en [CHANGELOG.md](CHANGELOG.md). No reutilices una etiqueta ya publicada:
+si vuelves atrás, hazlo con `git checkout` sobre el tag.
 
 ### Ver logs en tiempo real
 

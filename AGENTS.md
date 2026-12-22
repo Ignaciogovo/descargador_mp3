@@ -30,6 +30,8 @@ Flask + Telegram bot application that downloads YouTube audio/video (MP3/MP4) wi
 ├── requirements.txt        # Python dependencies
 ├── .env.example            # Single environment template (copy to .env)
 ├── .dockerignore
+├── VERSION                 # Single source of the release version (X.Y.Z)
+├── CHANGELOG.md            # Release history (Keep a Changelog format)
 ├── pyproject.toml          # pytest/ruff tooling config
 ├── tests/                  # unittest suite (runs with or without optional stubs)
 ├── doc/                    # Technical documentation and round plans
@@ -46,8 +48,8 @@ Flask + Telegram bot application that downloads YouTube audio/video (MP3/MP4) wi
 Run from the repository root:
 
 ```bash
-# Build the Docker image
-docker compose build
+# Build the Docker image with the version from VERSION
+APP_VERSION="$(cat VERSION)" docker compose build
 
 # Run the container
 docker compose up
@@ -279,6 +281,35 @@ def download_mp3(url: str, formato: str = 'mp3') -> str:
 1. Edit `app/templates/index.html`
 2. Use Bootstrap or similar for quick styling
 3. Test responsive behavior
+
+## Versioning and Releases
+
+- `master` is the stable branch and the only one that receives release tags.
+  Develop in `feature/<name>` branches and merge into `master` after validation.
+- `VERSION` (root, `X.Y.Z`) is the single source of the application version.
+  Do not duplicate it in code, templates or `docker-compose.yml`.
+- The version is exposed only in the Git tag (`vX.Y.Z`, annotated) and in the
+  Docker image (`org.opencontainers.image.version` label and image tag).
+- `CHANGELOG.md` records every release in Keep a Changelog format. Update the
+  `[No publicado]` section with every user-visible change, and move it to the
+  new version section when releasing.
+- Follow SemVer: bump PATCH for fixes, MINOR for backward-compatible features
+  and MAJOR for breaking changes.
+- Never rebuild or move a published version tag. To roll back, check out the
+  old tag and rebuild the image.
+
+### Release checklist
+
+1. Run the full test suite (`python -m unittest discover -s tests -v`).
+2. Update `VERSION` and move the `[No publicado]` entries in `CHANGELOG.md`
+   under the new version with today's date.
+3. Commit the release changes on `master` (explicit paths, never `git add .`).
+4. Create an annotated tag: `git tag -a vX.Y.Z -m "vX.Y.Z: <resumen>"`.
+5. Push branch and tag: `git push origin master --follow-tags`.
+6. Build the versioned image:
+   `APP_VERSION="$(cat VERSION)" docker compose up -d --build`.
+7. Verify the image:
+   `docker image inspect descargador_mp3:X.Y.Z --format '{{index .Config.Labels "org.opencontainers.image.version"}}'`.
 
 ## Dependencies
 

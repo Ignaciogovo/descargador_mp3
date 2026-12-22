@@ -37,6 +37,19 @@ class TestDockerConfig(unittest.TestCase):
         requisitos = (RAIZ / "requirements.txt").read_text(encoding="utf-8")
         self.assertIn("yt-dlp[default,deno]==", requisitos)
 
+    def test_version_en_imagen_tag_y_changelog(self):
+        version = (RAIZ / "VERSION").read_text(encoding="utf-8").strip()
+        self.assertRegex(version, r"^\d+\.\d+\.\d+$")
+        dockerfile = (RAIZ / "Dockerfile").read_text(encoding="utf-8")
+        self.assertIn("ARG APP_VERSION", dockerfile)
+        self.assertIn('org.opencontainers.image.version="${APP_VERSION}"', dockerfile)
+        self.assertIn("COPY VERSION /VERSION", dockerfile)
+        compose = (RAIZ / "docker-compose.yml").read_text(encoding="utf-8")
+        self.assertIn("image: descargador_mp3:${APP_VERSION", compose)
+        self.assertIn("APP_VERSION: ${APP_VERSION", compose)
+        changelog = (RAIZ / "CHANGELOG.md").read_text(encoding="utf-8")
+        self.assertIn(f"## [{version}]", changelog)
+
 
 if __name__ == "__main__":
     unittest.main()
