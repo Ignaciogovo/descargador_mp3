@@ -9,6 +9,8 @@ SemVer estricto y se conservan con sus tags originales.
 
 ## [No publicado]
 
+## [1.3.1] - 2026-12-22
+
 ### Añadido
 
 - Soporte opcional de cookies de YouTube en `app/config/cookies.txt` para
