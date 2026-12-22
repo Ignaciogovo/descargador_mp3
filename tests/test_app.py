@@ -207,6 +207,15 @@ class TestAppWeb(unittest.TestCase):
         self.assertIn("unpkg.com/nes.css/css/nes.css", html)
         self.assertIn("i.gifer.com/5Q0v.gif", html)
 
+    def test_mostrar_carga_limpia_error_anterior(self):
+        html = self.client.get("/").get_data(as_text=True)
+        self.assertIn(
+            "document.getElementById('mensaje-error').style.display = 'none';", html
+        )
+        self.assertIn(
+            "document.getElementById('mensaje-error').textContent = '';", html
+        )
+
     def test_session_id_unico_y_sin_ip(self):
         headers = {"X-Requested-With": "XMLHttpRequest"}
         data = {"url": "https://www.youtube.com/watch?v=x", "formato": "mp3"}
