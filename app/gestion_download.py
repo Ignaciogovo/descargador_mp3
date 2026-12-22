@@ -2,13 +2,14 @@ import yt_dlp
 import uuid
 
 from archivos import renombrar_archivo
-from rutas import DOWNLOADS_DIR
+from rutas import CONFIG_DIR, DOWNLOADS_DIR
 
 
 # yt-dlp depende de FFmpeg del sistema para procesar archivos multimedia:
 # sudo apt update && sudo apt install ffmpeg
 
 CLIENTES_REINTENTO = (None, ['visionos'], ['tv_samsung'])
+RUTA_COOKIES = CONFIG_DIR / 'cookies.txt'
 
 
 def _es_error_403(error):
@@ -64,6 +65,8 @@ def download_mp3(url, formato='mp3'):
                 # storyboards) y yt-dlp falla con "Requested format is not
                 # available". Solo se fuerza como reintento tras un 403.
             }
+            if RUTA_COOKIES.is_file():
+                yt_opts['cookiefile'] = str(RUTA_COOKIES)
             if player_client:
                 yt_opts['extractor_args'] = {'youtube': {'player_client': player_client}}
 
@@ -112,7 +115,14 @@ def download_mp3(url, formato='mp3'):
             if not _es_error_403(e):
                 break
 
-    if "Sign in to confirm your age" in error_msg or "Use --cookies-from-browser" in error_msg:
+    error_lower = error_msg.lower()
+    if "not a bot" in error_lower:
+        return (
+            "Error: YouTube ha bloqueado la descarga por verificación de bot. "
+            "Añade cookies válidas en app/config/cookies.txt (ver doc/configuracion.md) "
+            "o inténtalo desde otra red."
+        )
+    if "confirm your age" in error_lower:
         return "Error: Este video requiere autenticación (iniciar sesión en YouTube). El programa actualmente no está preparado para manejar videos con restricción por edad."
     print(error_msg)
     return f"Error: No se pudo obtener la información del video. Detalles: {error_msg}"

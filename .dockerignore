@@ -9,6 +9,7 @@ app/__pycache__/
 .pytest_cache/
 app/.pytest_cache/
 app/config/usuarios_autorizados.txt
+app/config/cookies.txt
 tests/
 doc/
 varios/

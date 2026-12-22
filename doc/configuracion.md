@@ -253,6 +253,31 @@ MAX_COLA_DESCARGAS=100
 En `MODO=ambos` cada proceso (web y Telegram) tiene su propia cola, por lo
 que el límite efectivo es el doble del valor configurado.
 
+### Cookies de YouTube (verificación de bot o restricción de edad)
+
+YouTube puede responder con `Sign in to confirm you're not a bot` (sobre todo
+desde la IP de un contenedor o servidor) o con una restricción por edad. Para
+ello, exporta las cookies de YouTube en formato Netscape (por ejemplo, con la
+extensión *Get cookies.txt LOCALLY* del navegador) y guárdalas en:
+
+```
+app/config/cookies.txt
+```
+
+`download_mp3()` las detecta automáticamente si el archivo existe y se las pasa
+a yt-dlp. En Docker no hace falta montar nada más: `./app` ya está montado en
+`/app`, así que el archivo del host queda en `/app/config/cookies.txt`.
+
+Advertencias:
+
+- El archivo contiene credenciales de tu cuenta: no lo subas a Git ni lo
+  compartas. Está incluido en `.gitignore` y `.dockerignore`.
+- Usa una cuenta dedicada, no tu cuenta principal de Google.
+- Las cookies caducan; si vuelve el error, expórtalas de nuevo.
+- Las cookies de una cuenta apta pueden permitir descargar vídeos con
+  restricción por edad; si YouTube mantiene el rechazo, se muestra el error
+  específico.
+
 ---
 
 ## Solución de problemas
@@ -278,6 +303,15 @@ Problemas de red o YouTube bloqueando la conexión.
 - Puede que YouTube esté bloqueando la IP
 - Si el 403 es al descargar el audio, `download_mp3()` reintenta con los
   clientes `visionos` y `tv_samsung`; si persiste, puede ser un bloqueo de IP
+
+### Error: "YouTube ha bloqueado la descarga por verificación de bot"
+
+YouTube ha pedido iniciar sesión para comprobar que no eres un bot.
+
+**Solución:**
+- Coloca cookies válidas en `app/config/cookies.txt` (ver
+  [Cookies de YouTube](#cookies-de-youtube-verificación-de-bot-o-restricción-de-edad))
+- También puede ayudar reintentar desde otra red o IP
 
 ### Error: "Archivo no encontrado"
 

@@ -159,6 +159,68 @@ class TestDescargaReintento(unittest.TestCase):
         self.assertEqual(len(opciones), 1)
         self.assertTrue(resultado.startswith("Error:"))
 
+    def test_error_bot_no_se_confunde_con_restriccion_por_edad(self):
+        error_bot = Exception(
+            "ERROR: [youtube] x: Sign in to confirm you're not a bot. "
+            "Use --cookies-from-browser or --cookies for the authentication."
+        )
+        with mock.patch.object(
+            gd.yt_dlp, "YoutubeDL", return_value=_YoutubeDLFalso({}, error_bot)
+        ):
+            resultado = gd.download_mp3("https://www.youtube.com/watch?v=x", "mp3")
+
+        self.assertIn("bot", resultado)
+        self.assertNotIn("restricción por edad", resultado)
+
+    def test_error_de_edad_mantiene_su_mensaje(self):
+        error_edad = Exception(
+            "ERROR: [youtube] x: Sign in to confirm your age. "
+            "Use --cookies-from-browser or --cookies for the authentication."
+        )
+        with mock.patch.object(
+            gd.yt_dlp, "YoutubeDL", return_value=_YoutubeDLFalso({}, error_edad)
+        ):
+            resultado = gd.download_mp3("https://www.youtube.com/watch?v=x", "mp3")
+
+        self.assertIn("restricción por edad", resultado)
+
+    def test_usa_cookiefile_si_existe_archivo_de_cookies(self):
+        import tempfile
+        from pathlib import Path
+
+        opciones = []
+
+        def crear_ydl(opts):
+            opciones.append(opts)
+            return _YoutubeDLFalso(opts, self._info())
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cookies = Path(tmp) / "cookies.txt"
+            cookies.write_text("# Netscape HTTP Cookie File\n", encoding="utf-8")
+            with mock.patch.object(gd, "RUTA_COOKIES", cookies), \
+                    mock.patch.object(gd.yt_dlp, "YoutubeDL", side_effect=crear_ydl):
+                gd.download_mp3("https://www.youtube.com/watch?v=x", "mp3")
+
+        self.assertEqual(opciones[0]["cookiefile"], str(cookies))
+
+    def test_sin_archivo_de_cookies_no_pasa_cookiefile(self):
+        import tempfile
+        from pathlib import Path
+
+        opciones = []
+
+        def crear_ydl(opts):
+            opciones.append(opts)
+            return _YoutubeDLFalso(opts, self._info())
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cookies = Path(tmp) / "no_existe.txt"
+            with mock.patch.object(gd, "RUTA_COOKIES", cookies), \
+                    mock.patch.object(gd.yt_dlp, "YoutubeDL", side_effect=crear_ydl):
+                gd.download_mp3("https://www.youtube.com/watch?v=x", "mp3")
+
+        self.assertNotIn("cookiefile", opciones[0])
+
 
 if __name__ == "__main__":
     unittest.main()
