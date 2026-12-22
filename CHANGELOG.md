@@ -9,6 +9,16 @@ SemVer estricto y se conservan con sus tags originales.
 
 ## [No publicado]
 
+### Añadido
+
+- Soporte opcional de cookies de YouTube en `app/config/cookies.txt` para
+  superar la verificación de bot (`Sign in to confirm you're not a bot`).
+
+### Corregido
+
+- El error de verificación de bot ya no se muestra como restricción por edad.
+- La web limpia el mensaje de error anterior al iniciar una nueva descarga.
+
 ## [1.3.0] - 2026-12-22
 
 ### Añadido
