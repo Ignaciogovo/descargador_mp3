@@ -2,6 +2,7 @@ services:
   downloader_mp3-flask:
     container_name: downloader_mp3
     image: descargador_mp3:${APP_VERSION:-latest}
+    pull_policy: build
     build:
       context: .
       args:

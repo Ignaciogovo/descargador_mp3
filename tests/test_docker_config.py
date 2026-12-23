@@ -26,6 +26,10 @@ class TestDockerConfig(unittest.TestCase):
         compose = (RAIZ / "docker-compose.yml").read_text(encoding="utf-8")
         self.assertIn('127.0.0.1:5000:5000', compose)
 
+    def test_compose_construye_imagen_local_sin_pull(self):
+        compose = (RAIZ / "docker-compose.yml").read_text(encoding="utf-8")
+        self.assertIn("pull_policy: build", compose)
+
     def test_dockerfile_instala_requisitos_antes_del_codigo(self):
         dockerfile = (RAIZ / "Dockerfile").read_text(encoding="utf-8")
         self.assertIn("COPY requirements.txt", dockerfile)

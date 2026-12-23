@@ -67,14 +67,15 @@ Habla con [@userinfobot](https://t.me/userinfobot) en Telegram para obtener tu I
 
 ### 4. Construir y ejecutar
 
-La versión de la imagen se toma del archivo `VERSION` de la raíz:
-
 ```bash
-APP_VERSION="$(cat VERSION)" docker compose up -d --build
+docker compose up -d
 ```
 
-La imagen queda etiquetada como `descargador_mp3:1.3.0` (la versión actual de
-`VERSION`). Comprueba que está arrancado:
+Compose construye la imagen localmente (`pull_policy: build`), sin intentar
+descargarla de ningún registry, y la etiqueta como `descargador_mp3:latest`.
+El mismo comando sirve para arrancar y para actualizar: reconstruye la imagen
+con los cambios y recrea el contenedor si es necesario. Comprueba que está
+arrancado:
 
 ```bash
 docker compose ps
@@ -133,12 +134,12 @@ La configuración vive en el `.env` de la raíz del proyecto (plantilla en
 - `CONTROL_ACCESO` (`S`/`N`), `MODO` (`web`, `telegram`, `ambos`)
 - `MAX_COLA_DESCARGAS` (límite por proceso; en `MODO=ambos` el total es `2 ×`)
 
-Edita `MODO` en ese `.env` y reinicia con `docker compose up -d --force-recreate`.
+Edita `MODO` en ese `.env` y reinicia con `docker compose restart`.
 La lista de usuarios autorizados está en `app/config/usuarios_autorizados.txt`
 (formato `id|nombre`).
 
-La versión se define en `VERSION` y se inyecta en la imagen al construirla; el
-histórico de cambios está en [CHANGELOG.md](CHANGELOG.md).
+La versión se define en `VERSION` y el histórico de cambios está en
+[CHANGELOG.md](CHANGELOG.md).
 
 Detalle completo en [doc/configuracion.md](doc/configuracion.md).
 
@@ -161,16 +162,25 @@ Los logs se mantienen automáticamente durante 7 días.
 
 ### Actualizar o volver a una versión
 
+Para actualizar:
+
 ```bash
-docker compose down
-git fetch --tags
-git checkout v1.3.0          # o la versión deseada
-APP_VERSION="$(cat VERSION)" docker compose up -d --build
+git pull
+docker compose up -d
 ```
 
-Cada release está etiquetada en Git (`vX.Y.Z`); los cambios de cada versión
-están en [CHANGELOG.md](CHANGELOG.md). No reutilices una etiqueta ya publicada:
-si vuelves atrás, hazlo con `git checkout` sobre el tag.
+Para volver a una versión anterior:
+
+```bash
+git fetch --tags
+git checkout v1.3.0          # o la versión deseada
+docker compose up -d
+```
+
+Compose reconstruye la imagen localmente con el código actualizado y recrea el
+contenedor. Cada release está etiquetada en Git (`vX.Y.Z`); los cambios de cada
+versión están en [CHANGELOG.md](CHANGELOG.md). No reutilices una etiqueta ya
+publicada: si vuelves atrás, hazlo con `git checkout` sobre el tag.
 
 ### Ver logs en tiempo real
 

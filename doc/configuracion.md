@@ -107,6 +107,7 @@ services:
   downloader_mp3-flask:
     container_name: downloader_mp3
     image: descargador_mp3:${APP_VERSION:-latest}
+    pull_policy: build
     build:
       context: .
       args:
@@ -129,13 +130,7 @@ lanza directamente con `CMD ["python", "start.py"]`.
 ### Comandos Docker
 
 ```bash
-# Construir la imagen con la versión de VERSION
-APP_VERSION="$(cat VERSION)" docker compose build
-
-# Iniciar el contenedor
-docker compose up
-
-# Iniciar en segundo plano
+# Iniciar o actualizar en segundo plano (construye la imagen localmente)
 docker compose up -d
 
 # Ver logs
@@ -148,11 +143,11 @@ docker compose down
 docker compose restart
 ```
 
-La versión se define en el archivo `VERSION` de la raíz. Al construir con
-`APP_VERSION="$(cat VERSION)"`, la imagen queda como `descargador_mp3:1.3.0`
-(con `latest` como alias si se usa el compose sin variable) y lleva la etiqueta
-`org.opencontainers.image.version`. El histórico de cambios está en
-[CHANGELOG.md](../CHANGELOG.md).
+La versión se define en el archivo `VERSION` de la raíz. Gracias a
+`pull_policy: build`, Compose construye la imagen localmente sin intentar
+descargarla de un registry y la etiqueta como `descargador_mp3:latest`; el
+mismo `docker compose up -d` sirve para actualizar. El histórico de cambios
+está en [CHANGELOG.md](../CHANGELOG.md).
 
 El `Dockerfile` instala las dependencias desde `requirements.txt` (en la raíz),
 con versiones fijadas (incluido `yt-dlp[default,deno]`). Para actualizar, cambia
