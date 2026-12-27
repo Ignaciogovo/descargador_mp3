@@ -17,7 +17,6 @@ import telegram_callback
 from acceso import requiere_autorizacion
 from admin import admin_command
 from cola_descargas import cola_descargas
-from gestion_download import download_mp3
 from rutas import BASE_DIR
 from telegram_callback import crear_callback_telegram
 from urls import es_url_youtube, extraer_video_id, es_video_id_valido
@@ -27,7 +26,6 @@ nest_asyncio.apply()
 load_dotenv(BASE_DIR / '.env')
 load_dotenv(BASE_DIR.parent / '.env')
 TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN")
-TELEGRAM_MAX_FILE_SIZE = telegram_callback.TELEGRAM_MAX_FILE_SIZE
 
 print(f"[TELEGRAM_BOT] Token encontrado: {'SI' if TOKEN else 'NO'}")
 

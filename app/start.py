@@ -26,8 +26,6 @@ def proceso_flask():
     app.run(host='0.0.0.0', port=5000, debug=False, use_reloader=False)
 
 def proceso_telegram():
-    import nest_asyncio
-    nest_asyncio.apply()
     from telegram_bot import iniciar_bot
     print("[TELEGRAM] Iniciando bot...")
     asyncio.run(iniciar_bot())
