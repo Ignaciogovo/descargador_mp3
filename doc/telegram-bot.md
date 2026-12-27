@@ -173,8 +173,9 @@ async def handle_callback(update, context):
 La autorización la aplica `@requiere_autorizacion`, que también funciona con
 `CallbackQuery`. El envío del archivo no bloquea al worker: `crear_callback_telegram()`
 programa la coroutine en el loop del bot con `asyncio.run_coroutine_threadsafe()`
-y retorna inmediatamente. Recibe los estados `avance_cola` y `completado`; al
-terminar envía el audio/vídeo con `context.bot.send_audio()` o `send_video()`.
+y retorna inmediatamente. Recibe los estados `avance_cola` y `completado`; de
+`avance_cola` solo avisa a la descarga que va a empezar. Al terminar envía el
+audio/vídeo con `context.bot.send_audio()` o `send_video()`.
 Si el fichero supera 50 MB, avisa al usuario y lo borra con `borrar_archivos()`.
 
 ---
@@ -193,7 +194,8 @@ Si el fichero supera 50 MB, avisa al usuario y lo borra con `borrar_archivos()`.
 
 ## Código de validación de URL
 
-La validación es compartida entre web y Telegram en `app/urls.py`:
+La validación es compartida entre web y Telegram en `app/urls.py`
+(`es_url_valida` está en `app/telegram_bot.py`):
 
 ```python
 def es_url_youtube(url):

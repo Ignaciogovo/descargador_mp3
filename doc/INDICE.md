@@ -9,14 +9,10 @@
 ## Guías de apoyo
 
 4. [Visión General del Proyecto](vision-general.md) - Qué es y para qué sirve
-5. [Componentes del Código](componentes-codigo.md) - Explicación de cada archivo Python
-6. [Interfaz Web](interfaz-web.md) - Cómo funciona la página web
-7. [Bot de Telegram](telegram-bot.md) - Funcionamiento del bot
-8. [Conceptos Básicos](conceptos-basicos.md) - Threading, AJAX, Polling explicados para principiantes
-9. [Glosario](glosario.md) - Términos técnicos utilizados
-
-El historial de auditorías y rondas de trabajo está en `doc/historial/` y no
-forma parte de las guías de usuario.
+5. [Interfaz Web](interfaz-web.md) - Cómo funciona la página web
+6. [Bot de Telegram](telegram-bot.md) - Funcionamiento del bot
+7. [Conceptos Básicos](conceptos-basicos.md) - Threading, AJAX, Polling explicados para principiantes
+8. [Glosario](glosario.md) - Términos técnicos utilizados
 
 ## Cómo leer esta documentación
 
@@ -26,7 +22,6 @@ Si eres nuevo en el desarrollo, te recomiendo seguir este orden:
 2. **Conceptos Básicos** - Para entender los términos técnicos (threading, AJAX, polling)
 3. **Arquitectura** - Para ver cómo encajan las piezas
 4. **Flujo de Datos** - Para seguir el camino de una descarga
-5. **Componentes del Código** - Para entender cada archivo en detalle
 
 ## Requisitos previos
 

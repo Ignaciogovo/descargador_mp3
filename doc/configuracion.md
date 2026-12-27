@@ -82,6 +82,7 @@ descargador_mp3/
     ├── gestion_download.py
     ├── archivos.py
     ├── cola_descargas.py
+    ├── cola_logs.py
     ├── telegram_bot.py
     ├── telegram_callback.py
     ├── acceso.py
@@ -187,6 +188,7 @@ descargador_mp3/
     ├── gestion_download.py
     ├── archivos.py
     ├── cola_descargas.py
+    ├── cola_logs.py
     ├── telegram_bot.py
     ├── telegram_callback.py
     ├── acceso.py

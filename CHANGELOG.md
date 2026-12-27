@@ -16,6 +16,24 @@ SemVer estricto y se conservan con sus tags originales.
   pierden al recrearlo.
 - yt-dlp ya no imprime la barra de progreso (`noprogress`); se mantiene
   `verbose` para seguir diagnosticando los 403.
+- Los logs de cola se escriben en un archivo por proceso
+  (`cola_descargas_flask.log`, `cola_descargas_telegram.log`) y rotan cada
+  medianoche con 7 días de retención, igual que `access.log`. Antes
+  `cola_descargas.log` crecía sin límite porque los dos procesos rotaban el
+  mismo archivo.
+- Documentación: eliminados `doc/historial/`, `doc/componentes-codigo.md` y
+  `doc/yt-dlp-referencia.txt`; guías, README y `AGENTS.md` actualizados.
+
+### Corregido
+
+- La web rechaza enlaces de listas y canales de YouTube. Antes aceptaba
+  cualquier URL con dominio de YouTube, descargaba la lista entera y devolvía
+  un enlace a un archivo que no existía.
+- Telegram solo avisa del avance de cola a la descarga que va a empezar.
+  Antes enviaba un mensaje a todas las que esperaban cada vez que terminaba
+  una descarga.
+- El renombrado del archivo descargado ya no falla si la ruta del proyecto
+  contiene espacios u otros caracteres especiales.
 
 ## [1.3.1] - 2026-12-22
 

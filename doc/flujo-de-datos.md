@@ -53,8 +53,8 @@ def formulario():
     url = request.form.get('url')        # "https://youtu.be/..."
     formato = request.form.get('formato')  # "mp3"
 
-    # Validación: formato permitido y URL de YouTube
-    if formato not in ('mp3', 'mp4') or not es_url_youtube(url):
+    # Validación: formato permitido y enlace a un vídeo de YouTube
+    if formato not in ('mp3', 'mp4') or extraer_video_id(url) is None:
         return "Error de validación", 400
 
     # Crear un ID único para esta sesión
@@ -247,8 +247,8 @@ def formulario():
 
     if formato not in FORMATOS_PERMITIDOS:
         return jsonify({'error': 'Formato no válido'}), 400
-    if not es_url_youtube(url):
-        return jsonify({'error': 'Solo se aceptan URLs de YouTube.'}), 400
+    if extraer_video_id(url) is None:
+        return jsonify({'error': 'Solo se aceptan enlaces a vídeos de YouTube (no listas ni canales).'}), 400
 
     # Crear ID único
     session_id = f"web_{uuid.uuid4().hex}"
@@ -288,9 +288,3 @@ El flujo en Telegram es similar pero con algunas diferencias:
 | Cómo pregunta estado | fetch() cada 3-5 seg | Callback de estado de la cola |
 | Cómo envía archivo | Botón de descarga | Envío directo de archivo |
 | Sesión | session_id UUID en la URL | user_id de Telegram |
-
----
-
-## Siguiente paso
-
-Para entender mejor el código de cada componente, lee [Componentes del Código](componentes-codigo.md).

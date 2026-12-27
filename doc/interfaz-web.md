@@ -206,7 +206,7 @@ function verificarEstado() {
 | `sessionStorage` | Almacenamiento del navegador que persiste mientras la pestaña está abierta |
 
 Las funciones auxiliares del HTML son `mostrarCarga()`, `ocultarCarga()` y `mostrarError(mensaje)`.
-El servidor valida que la URL sea de YouTube y que el formato sea `mp3` o `mp4`;
+El servidor valida que sea un enlace a un vídeo de YouTube (no una lista ni un canal) y que el formato sea `mp3` o `mp4`;
 si no, devuelve HTTP 400 con `{error: ...}`.
 
 ---

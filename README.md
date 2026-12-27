@@ -17,7 +17,7 @@ Guías principales: [configuración](doc/configuracion.md), [arquitectura](doc/a
 - ✅ **Control de acceso** para el bot de Telegram (solo usuarios autorizados)
 - ✅ **Panel de administración** (/admin) para gestionar usuarios
 - ✅ **Limpieza automática** de archivos después de 2 horas
-- ✅ **Logs de acceso** con retención de 7 días
+- ✅ **Logs** con retención de 7 días
 
 ---
 
@@ -152,9 +152,12 @@ Los archivos de log se encuentran en `app/logs` en el proyecto (`/app/logs` dent
 | Archivo | Descripción |
 |---------|-------------|
 | `access.log` | Intentos de acceso al bot y comandos de administración |
-| `cola_descargas.log` | Actividad del sistema de colas |
+| `cola_descargas_flask.log` | Actividad de la cola del proceso web |
+| `cola_descargas_telegram.log` | Actividad de la cola del proceso de Telegram |
 
-Los logs se mantienen automáticamente durante 7 días.
+Todos los logs rotan cada medianoche y se conservan 7 días. La cola usa un
+archivo por proceso porque los dos escriben a la vez y rotar el mismo archivo
+desde dos procesos pierde líneas.
 
 ---
 

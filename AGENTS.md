@@ -14,9 +14,12 @@ Flask + Telegram bot application that downloads YouTube audio/video (MP3/MP4) wi
 │   ├── start.py            # Entry point: launches Flask/Telegram processes and cleanup
 │   ├── app.py              # Flask web application and /estado_descarga, /descargar
 │   ├── telegram_bot.py     # Telegram bot handlers and status callbacks
+│   ├── telegram_callback.py # Non-blocking Telegram status callbacks
 │   ├── cola_descargas.py   # Per-process download queue and worker
 │   ├── cola_logs.py        # Queue logging
-│   ├── gestion_download.py # yt-dlp download logic and cleanup
+│   ├── logging_config.py   # Shared logger setup
+│   ├── gestion_download.py # yt-dlp download logic
+│   ├── archivos.py         # Download cleanup and file rename
 │   ├── acceso.py           # Access control, authorized users, auth decorator
 │   ├── admin.py            # /admin commands for user management
 │   ├── rutas.py            # Base paths shared by all modules
@@ -34,7 +37,7 @@ Flask + Telegram bot application that downloads YouTube audio/video (MP3/MP4) wi
 ├── CHANGELOG.md            # Release history (Keep a Changelog format)
 ├── pyproject.toml          # pytest/ruff tooling config
 ├── tests/                  # unittest suite (runs with or without optional stubs)
-├── doc/                    # Technical documentation and round plans
+├── doc/                    # Technical documentation
 ├── varios/                 # Documentation images
 ├── LICENSE
 ├── README.md
@@ -104,7 +107,7 @@ stubs; `tests/test_app.py` requires Flask (or run the suite in the Docker image)
 
 ### Linting
 
-**Note:** This project currently has no linting configuration. When adding linting, use:
+**Note:** Ruff is configured in `pyproject.toml` (line length 100, rules `E`, `F`, `I`). Use:
 
 ```bash
 # Install ruff (recommended for Python)

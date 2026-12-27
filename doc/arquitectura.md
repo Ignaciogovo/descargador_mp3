@@ -220,5 +220,3 @@ cola.agregar("usuario", url, formato, estado_callback=mi_callback)
 ## Siguiente paso
 
 Para entender mejor cómo fluyen los datos, lee [Flujo de Datos](flujo-de-datos.md).
-
-O si quieres ver el código específico de cada archivo, ve a [Componentes del Código](componentes-codigo.md).
