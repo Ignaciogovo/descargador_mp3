@@ -42,6 +42,8 @@ def download_mp3(url, formato='mp3'):
             # Configuración general
             yt_opts = {
                 'verbose': True,
+                # El progreso (% y \r) llena la salida del contenedor en cada descarga
+                'noprogress': True,
                 'noplaylist': True,
                 'outtmpl': str(DOWNLOADS_DIR / f'%(title)s_%(id)s_{token}.%(ext)s'),
                 'http_headers': {
