@@ -1,15 +1,9 @@
 """Pruebas versionadas de los comandos /admin."""
 
 import asyncio
-import logging
-import os
 import sys
-import tempfile
-import types
-import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest import mock
 
 APP_DIR = Path(__file__).resolve().parent.parent / "app"
 sys.path.insert(0, str(APP_DIR))
@@ -21,6 +15,7 @@ instalar_stubs()
 
 import acceso  # noqa: E402
 import admin  # noqa: E402
+from test_acceso import _BaseAcceso  # noqa: E402
 
 
 class _FakeMessage:
@@ -46,59 +41,7 @@ class _FakeContext:
         self.args = args
 
 
-class TestAdmin(unittest.TestCase):
-    def setUp(self):
-        self._tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self._tmp.cleanup)
-        self._orig = {
-            nombre: getattr(acceso, nombre)
-            for nombre in (
-                "CARPETA_CONFIG",
-                "CARPETA_LOGS",
-                "ARCHIVO_USUARIOS",
-                "ARCHIVO_LOG",
-            )
-        }
-        self._logger_original = acceso._logger
-        acceso._logger = None
-        logger = logging.getLogger("access_control")
-        self._handlers_originales = list(logger.handlers)
-        for handler in self._handlers_originales:
-            logger.removeHandler(handler)
-        self.addCleanup(self._restaurar)
-
-        acceso.CARPETA_CONFIG = self._tmp.name
-        acceso.CARPETA_LOGS = self._tmp.name
-        acceso.ARCHIVO_USUARIOS = os.path.join(
-            self._tmp.name, "usuarios_autorizados.txt"
-        )
-        acceso.ARCHIVO_LOG = os.path.join(self._tmp.name, "access.log")
-        acceso._obtener_usuarios_raw.cache_clear()
-
-        self._env = mock.patch.dict(
-            os.environ,
-            {"CONTROL_ACCESO": "N", "TELEGRAM_ADMIN_ID": "123456789"},
-        )
-        self._env.start()
-        self.addCleanup(self._env.stop)
-
-    def _restaurar(self):
-        logger = logging.getLogger("access_control")
-        for handler in list(logger.handlers):
-            logger.removeHandler(handler)
-            handler.close()
-        for handler in self._handlers_originales:
-            logger.addHandler(handler)
-        acceso._logger = self._logger_original
-        for nombre, valor in self._orig.items():
-            setattr(acceso, nombre, valor)
-        acceso._obtener_usuarios_raw.cache_clear()
-
-    def _escribir_usuarios(self, texto):
-        with open(acceso.ARCHIVO_USUARIOS, "w", encoding="utf-8") as f:
-            f.write(texto)
-        acceso.limpiar_cache_usuarios()
-
+class TestAdmin(_BaseAcceso):
     def _run(self, user_id, args):
         update = _FakeUpdate(user_id)
         context = _FakeContext(args)
