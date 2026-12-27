@@ -138,7 +138,8 @@ Edita `MODO` en ese `.env` y reinicia con `docker compose restart`.
 La lista de usuarios autorizados está en `app/config/usuarios_autorizados.txt`
 (formato `id|nombre`).
 
-La versión se define en `VERSION` y el histórico de cambios está en
+La versión se define en `VERSION`, se muestra al arrancar en los logs
+(`[MAIN] Versión X.Y.Z`) y el histórico de cambios está en
 [CHANGELOG.md](CHANGELOG.md).
 
 Detalle completo en [doc/configuracion.md](doc/configuracion.md).

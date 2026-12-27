@@ -51,8 +51,8 @@ Flask + Telegram bot application that downloads YouTube audio/video (MP3/MP4) wi
 Run from the repository root:
 
 ```bash
-# Build the Docker image with the version from VERSION
-APP_VERSION="$(cat VERSION)" docker compose build
+# Build the Docker image
+docker compose build
 
 # Run the container
 docker compose up
@@ -291,8 +291,8 @@ def download_mp3(url: str, formato: str = 'mp3') -> str:
   Develop in `feature/<name>` branches and merge into `master` after validation.
 - `VERSION` (root, `X.Y.Z`) is the single source of the application version.
   Do not duplicate it in code, templates or `docker-compose.yml`.
-- The version is exposed only in the Git tag (`vX.Y.Z`, annotated) and in the
-  Docker image (`org.opencontainers.image.version` label and image tag).
+- The version is exposed in the Git tag (`vX.Y.Z`, annotated) and in the
+  startup log (`[MAIN] Versión X.Y.Z`, read from `VERSION`).
 - `CHANGELOG.md` records every release in Keep a Changelog format. Update the
   `[No publicado]` section with every user-visible change, and move it to the
   new version section when releasing.
@@ -309,10 +309,9 @@ def download_mp3(url: str, formato: str = 'mp3') -> str:
 3. Commit the release changes on `master` (explicit paths, never `git add .`).
 4. Create an annotated tag: `git tag -a vX.Y.Z -m "vX.Y.Z: <resumen>"`.
 5. Push branch and tag: `git push origin master --follow-tags`.
-6. Build the versioned image:
-   `APP_VERSION="$(cat VERSION)" docker compose up -d --build`.
-7. Verify the image:
-   `docker image inspect descargador_mp3:X.Y.Z --format '{{index .Config.Labels "org.opencontainers.image.version"}}'`.
+6. Build and start: `docker compose up -d --build`.
+7. Check the version in the logs: `docker compose logs | head -3` shows
+   `[MAIN] Versión X.Y.Z`.
 
 ## Dependencies
 

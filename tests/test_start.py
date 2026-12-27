@@ -2,9 +2,11 @@
 
 import os
 import sys
+import tempfile
 import types
 import unittest
 from pathlib import Path
+from unittest import mock
 
 APP_DIR = Path(__file__).resolve().parent.parent / "app"
 sys.path.insert(0, str(APP_DIR))
@@ -53,6 +55,19 @@ class TestSupervisionProcesos(unittest.TestCase):
 
     def test_lista_vacia_no_bloquea(self):
         self.assertIsNone(start.esperar_procesos([], intervalo=0.01))
+
+
+class TestVersion(unittest.TestCase):
+    def test_leer_version(self):
+        self.assertEqual(
+            start.leer_version(),
+            (APP_DIR.parent / "VERSION").read_text(encoding="utf-8").strip(),
+        )
+
+    def test_leer_version_sin_archivo(self):
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(start, "BASE_DIR", Path(tmp) / "app"):
+            self.assertEqual(start.leer_version(), "desconocida")
 
 
 if __name__ == "__main__":

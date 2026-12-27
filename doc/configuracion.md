@@ -107,12 +107,10 @@ El archivo real está en la raíz del repositorio (se ejecuta desde la raíz):
 services:
   downloader_mp3-flask:
     container_name: downloader_mp3
-    image: descargador_mp3:${APP_VERSION:-latest}
+    image: descargador_mp3:latest
     pull_policy: build
     build:
       context: .
-      args:
-        APP_VERSION: ${APP_VERSION:-dev}
     ports:
       - "127.0.0.1:5000:5000"
     volumes:
@@ -149,7 +147,8 @@ docker compose down
 docker compose restart
 ```
 
-La versión se define en el archivo `VERSION` de la raíz. Gracias a
+La versión se define en el archivo `VERSION` de la raíz y se muestra al arrancar
+en los logs (`[MAIN] Versión X.Y.Z`). Gracias a
 `pull_policy: build`, Compose construye la imagen localmente sin intentar
 descargarla de un registry y la etiqueta como `descargador_mp3:latest`; el
 mismo `docker compose up -d` sirve para actualizar. El histórico de cambios

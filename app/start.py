@@ -13,6 +13,13 @@ load_dotenv(BASE_DIR.parent / '.env')
 
 MODO = os.environ.get('MODO', 'ambos').lower()
 
+def leer_version():
+    """Versión de VERSION: raíz del repo en local, /VERSION en la imagen."""
+    try:
+        return (BASE_DIR.parent / 'VERSION').read_text(encoding='utf-8').strip()
+    except OSError:
+        return 'desconocida'
+
 def limpieza_periodica():
     from archivos import borrar_archivos
     while True:
@@ -45,6 +52,7 @@ if __name__ == '__main__':
     os.chdir(BASE_DIR)
     multiprocessing.set_start_method('spawn', force=True)
     
+    print(f"[MAIN] Versión {leer_version()}")
     print(f"[MAIN] Modo de ejecución: {MODO}")
     
     hilo_limpieza = threading.Thread(target=limpieza_periodica, daemon=True)
