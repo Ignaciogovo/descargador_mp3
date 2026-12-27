@@ -36,8 +36,8 @@ def borrar_archivos(nombre=None):
 
 
 def renombrar_archivo(original_path):
-    patron = r'[:*?"<>|~#¬｜ &]'
-    nuevo_path = re.sub(patron, '_', original_path)
+    carpeta, nombre = os.path.split(original_path)
+    nuevo_path = os.path.join(carpeta, re.sub(r'[:*?"<>|~#¬｜ &]', '_', nombre))
     if original_path != nuevo_path:
         os.rename(original_path, nuevo_path)
     return nuevo_path

@@ -125,6 +125,21 @@ class TestDescargaReintento(unittest.TestCase):
             self.assertTrue(archivo_nuevo.exists())
             self.assertTrue(archivo_parcial.exists())
 
+    def test_renombrar_solo_cambia_el_nombre(self):
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as tmp:
+            carpeta = os.path.join(tmp, "Mis Proyectos")
+            os.mkdir(carpeta)
+            original = os.path.join(carpeta, "Rock & Roll.mp3")
+            Path(original).write_text("x", encoding="utf-8")
+
+            nuevo = arch.renombrar_archivo(original)
+
+            self.assertEqual(nuevo, os.path.join(carpeta, "Rock___Roll.mp3"))
+            self.assertTrue(os.path.isfile(nuevo))
+
     def test_reintenta_403_por_estado_aunque_cambie_el_texto(self):
         class Error403(Exception):
             status = 403
