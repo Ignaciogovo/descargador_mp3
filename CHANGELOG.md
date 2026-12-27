@@ -9,6 +9,14 @@ SemVer estricto y se conservan con sus tags originales.
 
 ## [No publicado]
 
+### Cambiado
+
+- Compose ya no monta el código (`./app:/app`): solo monta `app/config`,
+  `app/logs` y `.env`. Las descargas quedan dentro del contenedor y se
+  pierden al recrearlo.
+- yt-dlp ya no imprime la barra de progreso (`noprogress`); se mantiene
+  `verbose` para seguir diagnosticando los 403.
+
 ## [1.3.1] - 2026-12-22
 
 ### Añadido
