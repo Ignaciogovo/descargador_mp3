@@ -115,7 +115,7 @@ services:
     ports:
       - "127.0.0.1:5000:5000"
     volumes:
-      - ./app:/app
+      - ./app/config:/app/config
       - ./app/logs:/app/logs
       - ./.env:/app/.env:ro
 ```
@@ -123,6 +123,11 @@ services:
 `MODO`, `TELEGRAM_BOT_TOKEN`, `CONTROL_ACCESO`, `TELEGRAM_ADMIN_ID` y
 `MAX_COLA_DESCARGAS` se leen desde el `.env` de la raíz montado en `/app/.env`.
 Compose ya no declara `version` ni variables `FLASK_APP`/`FLASK_ENV`.
+
+El código va dentro de la imagen: solo se montan `app/config` (usuarios
+autorizados y cookies) y `app/logs`. Las descargas se guardan en
+`/app/downloads`, dentro del contenedor, y se pierden al recrearlo; por eso,
+tras cambiar el código hay que reconstruir (`docker compose up -d --build`).
 
 El contenedor se ejecuta como root (pendiente de mejora); `start.py` se
 lanza directamente con `CMD ["python", "start.py"]`.
@@ -260,8 +265,8 @@ app/config/cookies.txt
 ```
 
 `download_mp3()` las detecta automáticamente si el archivo existe y se las pasa
-a yt-dlp. En Docker no hace falta montar nada más: `./app` ya está montado en
-`/app`, así que el archivo del host queda en `/app/config/cookies.txt`.
+a yt-dlp. En Docker no hace falta montar nada más: `./app/config` está montado
+en `/app/config`, así que el archivo del host queda en `/app/config/cookies.txt`.
 
 Advertencias:
 
