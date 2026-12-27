@@ -5,7 +5,7 @@ import uuid
 from urllib.parse import quote
 from dotenv import load_dotenv
 from cola_descargas import cola_descargas
-from urls import es_url_youtube
+from urls import extraer_video_id
 
 from rutas import BASE_DIR, DOWNLOADS_DIR
 
@@ -88,8 +88,8 @@ def formulario():
             if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
                 return jsonify({'error': mensaje}), 400
             return mensaje, 400
-        elif url and not es_url_youtube(url):
-            mensaje = "Solo se aceptan URLs de YouTube."
+        elif url and extraer_video_id(url) is None:
+            mensaje = "Solo se aceptan enlaces a vídeos de YouTube (no listas ni canales)."
             if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
                 return jsonify({'error': mensaje}), 400
             return mensaje, 400

@@ -37,7 +37,23 @@ class TestAppWeb(unittest.TestCase):
             "/", data={"url": "https://example.com/algo", "formato": "mp3"}
         )
         self.assertEqual(r.status_code, 400)
-        self.assertIn("Solo se aceptan URLs de YouTube", r.get_data(as_text=True))
+        self.assertIn("Solo se aceptan enlaces a vídeos de YouTube", r.get_data(as_text=True))
+
+    def test_playlist_y_canal_rechazados(self):
+        for url in (
+            "https://www.youtube.com/playlist?list=PL1234567890",
+            "https://www.youtube.com/@canal",
+        ):
+            with self.subTest(url=url):
+                r = self.client.post("/", data={"url": url, "formato": "mp3"})
+                self.assertEqual(r.status_code, 400)
+                self.assertIn("no listas ni canales", r.get_data(as_text=True))
+
+    def test_descargar_rechaza_rutas_fuera_de_downloads(self):
+        for archivo in ("../.env", "/etc/passwd", "downloads/no_existe.mp3"):
+            with self.subTest(archivo=archivo):
+                r = self.client.get("/descargar", query_string={"archivo": archivo})
+                self.assertEqual(r.status_code, 404)
 
     def test_purga_estado_terminado_antiguo(self):
         web.estados_descarga["viejo"] = {
@@ -138,7 +154,7 @@ class TestAppWeb(unittest.TestCase):
         web.cola_descargas.agregar = lambda *a, **k: (False, "La cola está llena.")
         r = self.client.post(
             "/",
-            data={"url": "https://www.youtube.com/watch?v=x", "formato": "mp3"},
+            data={"url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "formato": "mp3"},
             headers={"X-Requested-With": "XMLHttpRequest"},
         )
         self.assertEqual(r.status_code, 400)
@@ -148,7 +164,7 @@ class TestAppWeb(unittest.TestCase):
         web.cola_descargas.agregar = lambda *a, **k: (False, "La cola está llena.")
         r = self.client.post(
             "/",
-            data={"url": "https://www.youtube.com/watch?v=x", "formato": "mp3"},
+            data={"url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "formato": "mp3"},
         )
         self.assertEqual(r.status_code, 400)
         self.assertIn("llena", r.get_data(as_text=True))
@@ -218,7 +234,7 @@ class TestAppWeb(unittest.TestCase):
 
     def test_session_id_unico_y_sin_ip(self):
         headers = {"X-Requested-With": "XMLHttpRequest"}
-        data = {"url": "https://www.youtube.com/watch?v=x", "formato": "mp3"}
+        data = {"url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "formato": "mp3"}
         a = self.client.post("/", data=data, headers=headers).get_json()["session_id"]
         b = self.client.post("/", data=data, headers=headers).get_json()["session_id"]
         self.assertNotEqual(a, b)
