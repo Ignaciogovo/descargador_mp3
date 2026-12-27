@@ -23,7 +23,7 @@ def crear_callback_telegram(user_id, chat_id, context, formato=None, loop=None):
 
         async def enviar_mensaje_async():
             try:
-                if estado == "avance_cola":
+                if estado == "avance_cola" and posicion == 0:
                     mensaje = f"📍 Tu descarga ha avanzado. Nueva posición: {posicion + 1}"
                     await context.bot.send_message(chat_id=chat_id, text=mensaje)
 

@@ -110,6 +110,26 @@ class TestCallbackTelegram(unittest.TestCase):
         self.assertTrue(imprimir.called)
         self.assertIn("Sin loop activo", str(imprimir.call_args_list[0]))
 
+    def test_avance_cola_solo_avisa_al_siguiente(self):
+        class _BotRegistro:
+            def __init__(self):
+                self.mensajes = []
+
+            async def send_message(self, chat_id=None, text=None):
+                self.mensajes.append(text)
+
+        bot = _BotRegistro()
+        callback = telegram_bot.crear_callback_telegram(
+            123, 456, SimpleNamespace(bot=bot), "mp3", loop=self.loop
+        )
+
+        callback("avance_cola", posicion=2)
+        time.sleep(0.2)
+        self.assertEqual(bot.mensajes, [])
+
+        callback("avance_cola", posicion=0)
+        self.assertTrue(_esperar(lambda: len(bot.mensajes) == 1))
+
     def test_no_quedan_caches_en_memoria(self):
         self.assertFalse(hasattr(telegram_bot, "url_cache"))
         self.assertFalse(hasattr(telegram_bot, "user_sessions"))
