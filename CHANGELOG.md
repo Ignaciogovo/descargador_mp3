@@ -9,6 +9,8 @@ SemVer estricto y se conservan con sus tags originales.
 
 ## [No publicado]
 
+## [1.4.0] - 2026-12-27
+
 ### Cambiado
 
 - Compose ya no monta el código (`./app:/app`): solo monta `app/config`,
@@ -21,6 +23,10 @@ SemVer estricto y se conservan con sus tags originales.
   medianoche con 7 días de retención, igual que `access.log`. Antes
   `cola_descargas.log` crecía sin límite porque los dos procesos rotaban el
   mismo archivo.
+- La versión se muestra al arrancar (`[MAIN] Versión X.Y.Z`, leída de
+  `VERSION`). La imagen ya no necesita `APP_VERSION`: se eliminan el build arg,
+  la etiqueta de versión y el tag de imagen variable, que sin la variable
+  quedaba en `dev`.
 - Documentación: eliminados `doc/historial/`, `doc/componentes-codigo.md` y
   `doc/yt-dlp-referencia.txt`; guías, README y `AGENTS.md` actualizados.
 
