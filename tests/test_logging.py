@@ -17,7 +17,7 @@ import logging_config  # noqa: E402
 
 
 class TestLoggingConfig(unittest.TestCase):
-    def test_cola_no_usa_rotacion_concurrente(self):
+    def test_cola_rota_y_usa_un_archivo_por_proceso(self):
         nombre = "test_cola_logging"
         logger = logging.getLogger(nombre)
         for handler in list(logger.handlers):
@@ -29,11 +29,26 @@ class TestLoggingConfig(unittest.TestCase):
             logger = cola_logs.setup_logger(nombre)
             handlers = [h for h in logger.handlers if h.__class__.__name__ != "StreamHandler"]
             self.assertTrue(handlers)
-            self.assertFalse(isinstance(handlers[0], TimedRotatingFileHandler))
+            self.assertTrue(isinstance(handlers[0], TimedRotatingFileHandler))
+            self.assertEqual(handlers[0].backupCount, 7)
+
             logger.info("prueba", extra={"colatype": "test"})
             for handler in logger.handlers:
                 handler.flush()
-            self.assertTrue((Path(tmp) / "cola_descargas.log").exists())
+            self.assertEqual(
+                sorted(p.name for p in Path(tmp).glob("cola_descargas_*.log")),
+                ["cola_descargas_mainprocess.log"],
+            )
+
+            handlers[0].doRollover()
+            logger.info("tras rotar", extra={"colatype": "test"})
+            for handler in logger.handlers:
+                handler.flush()
+            self.assertEqual(len(list(Path(tmp).glob("cola_descargas_mainprocess.log.*"))), 1)
+            self.assertIn(
+                "tras rotar",
+                (Path(tmp) / "cola_descargas_mainprocess.log").read_text(encoding="utf-8"),
+            )
 
         for handler in list(logger.handlers):
             logger.removeHandler(handler)

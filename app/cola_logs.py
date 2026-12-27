@@ -1,4 +1,5 @@
 import logging
+import multiprocessing
 import os
 
 from logging_config import configurar_logger
@@ -6,16 +7,21 @@ from rutas import LOGS_DIR
 
 
 def setup_logger(name='cola'):
-    """Configura un logger que escribe en archivo y consola."""
+    """Configura un logger que escribe en archivo y consola.
+
+    Un archivo por proceso: web y Telegram escriben la cola desde procesos
+    distintos y rotar el mismo archivo desde los dos pierde líneas.
+    """
     log_dir = os.environ.get('LOG_DIR') or str(LOGS_DIR)
-    log_file = os.path.join(log_dir, 'cola_descargas.log')
+    proceso = multiprocessing.current_process().name.lower()
+    log_file = os.path.join(log_dir, f'cola_descargas_{proceso}.log')
     return configurar_logger(
         name,
         log_file,
         '%(asctime)s | %(levelname)-8s | [%(colatype)s] | %(message)s',
         level=logging.DEBUG,
         consola=True,
-        rotar=False,
+        rotar=True,
     )
 
 cola_logger = setup_logger('cola')
